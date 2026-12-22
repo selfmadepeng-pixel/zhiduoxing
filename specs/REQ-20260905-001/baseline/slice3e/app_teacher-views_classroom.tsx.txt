@@ -1,0 +1,134 @@
+"use client";
+
+import { TeacherDataState } from "../components/common";
+import { useTeacherWorkspace } from "../hooks";
+import type { AuthUser, TeacherView } from "../types";
+
+const classroomGates = [
+  { step: "01", label: "责任与依据", detail: "事实、责任、条款", threshold: 25 },
+  { step: "02", label: "工期与费用", detail: "线路、延误、计算", threshold: 50 },
+  { step: "03", label: "成果形成", detail: "申请书与证据目录", threshold: 75 },
+  { step: "04", label: "提交审核", detail: "完善并提交最终成果", threshold: 100 },
+] as const;
+
+export function TeacherClassroom({ notify, user, go, selectedClass, setSelectedClass }: { notify: (text: string) => void; user: AuthUser; go: (view: TeacherView) => void; selectedClass: string; setSelectedClass: (className: string) => void }) {
+  const managedClasses = user.managedClasses?.length ? user.managedClasses : [user.className];
+  const workspace = useTeacherWorkspace(notify, selectedClass || undefined);
+
+  if (workspace.loading) return <TeacherDataState loading={workspace.loading} error="" retry={workspace.refresh} />;
+  if (workspace.error || !workspace.data) return <TeacherDataState loading={false} error={workspace.error} retry={workspace.refresh} />;
+  const { stats, businessCase, alerts, students } = workspace.data;
+  const isEmpty = stats.totalStudents === 0;
+  const missingEvidence = businessCase?.evidence.find(item => item.status === "missing");
+  const pendingReviews = workspace.data.todos?.workOrders || 0;
+  const riskCount = alerts.length + (missingEvidence ? 1 : 0);
+  const visibleStudents = students.slice(0, 10);
+  const gateStats = classroomGates.map((gate, index) => {
+    const previousThreshold = index === 0 ? 0 : classroomGates[index - 1].threshold;
+    const reached = students.filter(student => student.progress >= gate.threshold).length;
+    const active = students.filter(student => student.progress >= previousThreshold && student.progress < gate.threshold).length;
+    return { ...gate, reached, active, rate: stats.totalStudents ? Math.round((reached / stats.totalStudents) * 100) : 0 };
+  });
+
+  const exportSnapshot = () => {
+    const rows = [
+      ["学号", "姓名", "诊断层级", "当前任务", "进度", "状态"],
+      ...students.map(student => [student.studentNo, student.name, student.levelLabel, student.currentStage, `${student.progress}%`, student.status === "stuck" ? "卡关" : "正常"]),
+    ];
+    const csv = `\uFEFF${rows.map(row => row.map(cell => `"${String(cell).replaceAll('"', '""')}"`).join(",")).join("\n")}`;
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `课堂快照-${new Date().toISOString().slice(0, 10)}.csv`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+    notify("课堂快照已导出");
+  };
+
+  return (
+    <div className="page-stack tc-classroom tc-classroom-console">
+      <header className="tc-cr-header tc-console-header">
+        <div>
+          <span className="tc-cr-kicker">LIVE CLASS · 课堂运行</span>
+          <h1>{businessCase?.disputeTitle || "当前课堂任务"}</h1>
+          <p>{businessCase?.projectName || "当前教学实例"} · 本节成果：{businessCase?.deliverableName || "岗位成果"}</p>
+        </div>
+        <div className="tc-console-tools">
+          <label className="tc-cr-class-picker">
+            <span>班级</span>
+            <select value={selectedClass} onChange={event => setSelectedClass(event.target.value)} aria-label="选择班级">
+              {managedClasses.map(item => <option key={item} value={item}>{item}</option>)}
+            </select>
+          </label>
+          <button type="button" onClick={exportSnapshot}>导出快照</button>
+        </div>
+      </header>
+
+      {isEmpty ? (
+        <div className="teacher-data-state">
+          <span>◇</span>
+          <h2>{selectedClass} 暂无学习数据</h2>
+          <p>请先在“实例与发布”中发布本轮任务；班级名单统一由管理员在 /admin 维护。</p>
+        </div>
+      ) : (
+        <>
+          <section className="tc-console-summary" aria-label="课堂关键数据">
+            <div className="primary"><span>全班完成率</span><strong>{stats.completionRate}<small>%</small></strong><i><b style={{ width: `${stats.completionRate}%` }} /></i></div>
+            <div><span>参与学生</span><strong>{stats.activeStudents}<small> / {stats.totalStudents} 人</small></strong><em>近 7 日有学习记录</em></div>
+            <div className={riskCount ? "warning" : ""}><span>课堂风险</span><strong>{riskCount}<small> 项</small></strong><em>{riskCount ? "需要当前课堂处理" : "暂无待处理风险"}</em></div>
+            <button type="button" className={pendingReviews ? "active" : ""} onClick={() => go("workorders")}><span>待审核成果</span><strong>{pendingReviews}<small> 份</small></strong><em>进入成果审核 →</em></button>
+          </section>
+
+          <section className="tc-console-gates" aria-label="四关课堂进度">
+            {gateStats.map((gate, index) => (
+              <article key={gate.step} className={gate.active ? "active" : gate.reached === stats.totalStudents ? "done" : ""}>
+                <header><i>{gate.reached === stats.totalStudents ? "✓" : gate.step}</i><div><strong>{gate.label}</strong><small>{gate.detail}</small></div></header>
+                <div><b style={{ width: `${gate.rate}%` }} /></div>
+                <footer><span>{gate.reached}/{stats.totalStudents} 人完成</span><em>{gate.active ? `${gate.active} 人进行中` : index === 3 && gate.reached ? "成果已提交" : "等待进入"}</em></footer>
+              </article>
+            ))}
+          </section>
+
+          <div className="tc-console-grid">
+            <section className="tc-console-students">
+              <header><div><span>STUDENT MATRIX</span><h2>学生进度</h2></div><small>点击学生可查看当前停留位置</small></header>
+              <div className="tc-console-matrix" role="table" aria-label="学生四关进度矩阵">
+                <div className="tc-console-matrix-head" role="row"><span role="columnheader">学生</span>{classroomGates.map(gate => <span role="columnheader" key={gate.step}>{gate.step}</span>)}<span role="columnheader">当前</span></div>
+                {visibleStudents.map(student => (
+                  <button type="button" role="row" key={student.id} className={student.status === "stuck" ? "stuck" : ""} onClick={() => notify(`${student.name}：${student.currentStage}，当前完成 ${student.progress}%`)}>
+                    <span role="cell"><b>{student.name}</b><small>{student.studentNo}</small></span>
+                    {classroomGates.map((gate, index) => {
+                      const previousThreshold = index === 0 ? 0 : classroomGates[index - 1].threshold;
+                      const state = student.progress >= gate.threshold ? "done" : student.progress >= previousThreshold ? "current" : "pending";
+                      return <i role="cell" key={gate.step} className={state}>{state === "done" ? "✓" : state === "current" ? "●" : "·"}</i>;
+                    })}
+                    <span role="cell"><b>{student.progress}%</b><small>{student.status === "stuck" ? "卡关" : student.currentStage}</small></span>
+                  </button>
+                ))}
+              </div>
+              {students.length > visibleStudents.length && <p className="tc-console-more">页面显示前 {visibleStudents.length} 人，完整名单请导出课堂快照。</p>}
+            </section>
+
+            <aside className="tc-console-risks">
+              <header><div><span>LIVE ALERTS</span><h2>课堂风险</h2></div><strong>{riskCount}</strong></header>
+              <div className="tc-console-risk-list">
+                {missingEvidence && (
+                  <article className="evidence"><i>!</i><div><strong>{missingEvidence.code} 证据缺失</strong><p>{missingEvidence.name}：{missingEvidence.purpose}</p></div><button type="button" onClick={() => go("cases")}>查看内容</button></article>
+                )}
+                {alerts.slice(0, 4).map(alert => (
+                  <article key={alert.id} className={alert.severity === "urgent" ? "urgent" : ""}>
+                    <i>{alert.studentName.slice(-1)}</i>
+                    <div><strong>{alert.studentName} · {alert.stageName}</strong><p>{alert.detail}</p><small>{alert.minutesOpen} 分钟未推进</small></div>
+                    <button type="button" disabled={workspace.mutating === `alert-${alert.id}`} onClick={() => void workspace.handleAlert(alert.id, `推送${alert.evidenceCode || "当前任务"}学习支架并标记跟进`)}>{workspace.mutating === `alert-${alert.id}` ? "处理中" : "给支架"}</button>
+                  </article>
+                ))}
+                {!riskCount && <div className="tc-console-clear"><i>✓</i><strong>当前课堂推进正常</strong><span>暂无学生卡关或案例证据风险。</span></div>}
+              </div>
+              <footer><span>课堂只呈现需要立即处理的异常。</span><button type="button" onClick={() => go("workorders")}>进入成果审核 →</button></footer>
+            </aside>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

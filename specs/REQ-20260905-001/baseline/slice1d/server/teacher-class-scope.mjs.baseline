@@ -1,0 +1,60 @@
+export class TeacherClassScopeError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export function teacherManagedClasses(teacher) {
+  const declared = Array.isArray(teacher?.managed_classes)
+    ? teacher.managed_classes
+    : Array.isArray(teacher?.managedClasses)
+      ? teacher.managedClasses
+      : [];
+  const normalized = [...new Set(declared.map(item => String(item || "").trim()).filter(Boolean))];
+  if (normalized.length) return normalized;
+  const primary = String(teacher?.class_name || teacher?.className || "").trim();
+  return primary ? [primary] : [];
+}
+
+export function requireTeacherClass(teacher, requestedClass = "") {
+  const allowed = teacherManagedClasses(teacher);
+  if (!allowed.length) throw new TeacherClassScopeError(403, "管理员尚未为当前教师分配负责班级");
+  const requested = String(requestedClass || "").trim();
+  if (requested && !allowed.includes(requested)) {
+    throw new TeacherClassScopeError(403, "该班级不在当前教师负责范围内");
+  }
+  return requested || allowed[0];
+}
+
+export function teacherForClass(teacher, requestedClass = "") {
+  return { ...teacher, class_name: requireTeacherClass(teacher, requestedClass) };
+}
+
+export async function requireTeacherStudentAccess(pool, teacher, studentId) {
+  const id = Number(studentId);
+  if (!Number.isInteger(id) || id <= 0) throw new TeacherClassScopeError(400, "学生编号无效");
+  const [[student]] = await pool.execute(
+    "SELECT id,class_name FROM users WHERE id=? AND role='student' LIMIT 1",
+    [id],
+  );
+  if (!student) throw new TeacherClassScopeError(404, "学生不存在");
+  requireTeacherClass(teacher, student.class_name);
+  return student;
+}
+
+export async function requireTeacherTeachingRunAccess(pool, teacher, teachingRunId) {
+  const id = Number(teachingRunId);
+  if (!Number.isInteger(id) || id <= 0) throw new TeacherClassScopeError(400, "教学实例编号无效");
+  const [[run]] = await pool.execute(
+    `SELECT tr.id,tc.name class_name
+     FROM learning_teaching_runs tr
+     JOIN teaching_classes tc ON tc.id=tr.class_id
+     JOIN class_memberships cm ON cm.class_id=tr.class_id AND cm.user_id=? AND cm.member_role='teacher' AND cm.left_at IS NULL
+     WHERE tr.id=? LIMIT 1`,
+    [teacher.id, id],
+  );
+  if (!run) throw new TeacherClassScopeError(404, "教学实例不存在");
+  requireTeacherClass(teacher, run.class_name);
+  return run;
+}

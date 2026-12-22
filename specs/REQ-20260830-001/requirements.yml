@@ -1,0 +1,387 @@
+requirements:
+  - id: REQ-001
+    title: 区分任务唤醒与能力诊断
+    type: functional
+    priority: must
+    status: proposed
+    description: 任务唤醒负责建立任务动机、岗位和交付预期，不再以答对题目作为接单条件；能力诊断独立承担知识与能力起点测量。
+    source:
+      - inbox/REQ-20260830-001.md
+    acceptance_criteria:
+      - Given 学生进入任务唤醒，when 查看任务预告和场景线索，then 页面不显示能力得分、知识点等级或必须全部答对的接单门槛。
+      - Given 学生确认岗位、成果和任务要求，when 点击接受任务，then 系统记录接单状态并引导进入能力诊断。
+      - Given 学生完成能力诊断，when 系统判分，then 仅诊断结果生成知识点状态、分层资源建议和课中默认支架。
+      - Given 学生依次访问两个环节，when 查看页面标题、说明和主按钮，then 能明确区分“接受任务”与“确定学习起点”两种目的。
+    affected_areas:
+      - app/student-views/awakening.tsx
+      - app/student-views/diagnosis.tsx
+      - server/work-order-workspace.mjs
+      - server/diagnostic-workspace.mjs
+      - app/navigation.ts
+    dependencies: []
+    open_questions:
+      - 唤醒页保留一个不计分的情境选择，还是只保留可点击的场景线索卡？
+      - 已有同知识点有效证据时，是否允许跳过完整诊断，仅做补充诊断？
+    evidence:
+      - kind: user-fact
+        source: inbox/REQ-20260830-001.md
+        note: 用户认为两个连续环节都是做题，体验重复。
+      - kind: repository-fact
+        source: app/student-views/awakening.tsx
+        note: 唤醒页读取最多 4 道 warmup 题并要求全部答对后完成接单。
+      - kind: repository-fact
+        source: app/student-views/diagnosis.tsx
+        note: 诊断页展示 3—5 道选择或计算题，并生成知识点状态。
+  - id: REQ-002
+    title: 基于知识点、错因和任务证据推荐分层资源
+    type: functional
+    priority: must
+    status: proposed
+    description: 资源推荐必须绑定当前学生学习实例，以具体知识点状态、错因类型、当前任务节点和目标证据为主要依据；系统生成候选，教师确认后推送。
+    source:
+      - inbox/REQ-20260830-002.md
+    acceptance_criteria:
+      - Given 学生完成能力诊断，when 某核心知识点为需要关注或先补这个，then 系统为该知识点生成不超过 2 个资源候选，并说明错因、推荐原因和完成目标。
+      - Given 学生在概念、程序、计算或证据组织上出现不同错因，when 生成候选，then 推荐的资源形态与该错因匹配，而不是只按学生总分或固定层级选择资源包。
+      - Given 学生已经掌握某知识点或完成等效资源，when 生成候选，then 系统不重复推送必修基础资源，可提供可选迁移挑战。
+      - Given 教师查看推荐候选，when 处理推荐，then 可确认、替换资源、调整必修或选修、设置截止时间或忽略，并留下处理记录。
+      - Given 学生收到资源，when 查看资源卡片，then 能看到“为什么推荐、预计用时、完成后解决什么、是否必修”。
+      - Given 学生连续两次未达标，when 自动练习达到上限，then 系统停止继续出题并进入错题自主回顾，不创建教师处理任务。
+      - Given 学生进入错题自主回顾，when 查看本人答案、正确答案、解析和错因并完成修正记录，then 系统将状态更新为已回顾但仍需巩固，不直接标记为已掌握。
+      - Given 学生完成自主回顾，when 本轮闭环重新计算，then 该错题不阻塞本轮结束，并在后续任务或下一轮中继续作为支架依据。
+      - Given 教师查看课堂或课后汇总，when 学生存在连续两次未达标记录，then 教师仅看到统计和趋势，不产生必须逐人处置的待办。
+    affected_areas:
+      - server/resource-recommendation-service.mjs
+      - server/diagnostic-workspace.mjs
+      - server/resource-workspace.mjs
+      - server/teacher-workspace.mjs
+      - app/student-views/resources.tsx
+      - app/teacher-views/resource-center.tsx
+    dependencies:
+      - REQ-001
+    open_questions:
+      - 课前资源推荐是否必须经过教师确认，还是允许核心知识点的短资源自动下发？
+      - 每名学生每轮最多展示几个必修资源？当前建议不超过 2 个必修加 1 个选修挑战。
+    evidence:
+      - kind: user-fact
+        source: inbox/REQ-20260830-002.md
+        note: 用户要求明确分层资源如何推荐。
+      - kind: repository-fact
+        source: server/resource-recommendation-service.mjs
+        note: 当前服务在诊断后生成候选，但主要由诊断层级匹配触发，能力与案例参数未实际参与。
+      - kind: repository-fact
+        source: server/resource-workspace.mjs
+        note: 学生端推荐理由和完成目标目前由资源包内容套用固定文案生成。
+      - kind: user-fact
+        source: inbox/REQ-20260830-003.md
+        note: 用户明确取消连续两次未达标后的教师处理，要求学生自主查看错题并回顾。
+      - kind: repository-fact
+        source: server/wrong-question-workspace.mjs
+        note: 当前实现会在第二次未通过后生成教师预警，并要求教师确认达标或顺延关注，需要在后续实施中替换。
+  - id: REQ-003
+    title: 以岗位成果重构任务实施路线
+    type: functional
+    priority: must
+    status: confirmed
+    description: 课中任务实施路线应按责任与程序、工期与费用、成果形成、核对与提交四个成果关卡推进，每关只呈现当前任务、当前证据和下一步动作；AI 按需辅助但不构成关卡门槛。
+    source:
+      - inbox/REQ-20260830-004.md
+      - inbox/REQ-20260830-005.md
+      - inbox/REQ-20260830-006.md
+    acceptance_criteria:
+      - Given 学生完成课前环节，when 进入任务实施路线，then 地图只展示课中四个成果关卡，不重复显示任务接单、诊断和分层资源。
+      - Given 学生进入任一关卡，when 查看工作区，then 页面只突出一个主任务、一个主要证据产物和一个主操作按钮。
+      - Given 学生完成责任与程序关，when 保存结果，then 形成可追溯的责任、成立条件、通知时限和证据编号记录，并作为工期费用关的输入。
+      - Given 学生完成工期与费用关，when 保存结果，then 形成包含时间区间、责任、关键线路、重叠区间、净工期和费用依据的计算表，并作为申请书的输入。
+      - Given 学生进入成果形成关，when 编制申请书，then 可引用前两关结论和证据目录，避免重复录入相同事实与计算结果。
+      - Given 学生进入核对与提交关，when 完成成果核对和必要修订，then 系统展示提交前检查、修订痕迹和唯一的最终提交按钮，且不要求必须完成 AI 对话。
+      - Given 学生已经提交，when 再次进入路线，then 页面进入只读提交状态并显示审核进度，不继续展示可点击的保存按钮。
+      - Given 学生存在诊断薄弱点，when 进入相关关卡，then 默认显示与该知识点匹配的最小支架，更多帮助由学生主动展开。
+      - Given 同一事件事实、责任结论、时间数据或证据已在前序关卡填写，when 学生进入后续关卡，then 系统自动引用该数据，不要求学生重复录入。
+      - Given 学生完成整条课中路线，when 统计其主动输入，then 主要使用结构化选择和表格，真正需要组织语言的输入最多 4—5 处、约 200—350 字。
+      - Given 学生填写自由文本，when 系统判断是否可以完成当前关卡，then 不设置机械的最低字数，只校验所需专业结论、依据和证据是否完整。
+      - Given 学生进入成果形成关，when 查看索赔申请书草稿，then 项目、事件、工期、费用和证据数据已由前序成果自动装配，学生主要负责校对、补充与专业表达修订。
+      - Given 学生进入核对与提交关，when 系统执行提交前核对，then 自动检查责任结论、计算数据、索赔主张和证据之间的一致性，并将问题定位到可返回修改的具体位置，不要求学生另写回顾心得。
+      - Given 学生完成正式提交，when 查看本轮总结，then 系统根据已形成的研判、计算和成果证据自动生成知识应用卡，展示知识点在本人任务中的实际使用位置，不要求再次答题或填写总结。
+      - Given 教学设计包含思政目标，when 学生处理责任、费用、证据或提交决策，then 系统以契约精神、证据诚信、公平分担和专业责任等职业情境融入当前任务，不另设思政心语节点且不直接计分。
+    affected_areas:
+      - app/student-views/learning-path.tsx
+      - app/task-stage-workspaces.mjs
+      - server/work-order-workspace.mjs
+      - domain/work-order-policy.mjs
+      - app/navigation.ts
+    dependencies:
+      - REQ-001
+      - REQ-002
+    open_questions:
+      - 课中是否允许学生提前预览未解锁关卡的要求和空白模板？
+    evidence:
+      - kind: user-fact
+        source: inbox/REQ-20260830-004.md
+        note: 用户要求详细讨论任务实施路线阶段。
+      - kind: repository-fact
+        source: server/work-order-workspace.mjs
+        note: 当前工单定义 12 个阶段及 6 个嵌套实施环节，课中节点之间存在任务和证据交叉。
+      - kind: repository-fact
+        source: app/student-views/learning-path.tsx
+        note: 当前路线过滤课前后显示 8 节点，并在同一工作区按阶段和二级实施视图切换多类表单。
+      - kind: repository-fact
+        source: app/task-stage-workspaces.mjs
+        note: 持久化阶段 ID 会进一步映射到共享工作区，事件复核和申请成稿共用 implement 工作区。
+      - kind: user-fact
+        source: inbox/REQ-20260830-005.md
+        note: 用户确认四关结构下的减量方案可接受，要求避免学生重复填写。
+      - kind: user-fact
+        source: inbox/REQ-20260830-006.md
+        note: 用户确认进一步下调自由文本量为最多 4—5 处、约 200—350 字，不设置最低字数。
+      - kind: user-fact
+        source: inbox/REQ-20260830-007.md
+        note: 用户确认 AI 是案例内按需助手，不是必做质询或提交门槛。
+      - kind: user-fact
+        source: inbox/REQ-20260830-008.md
+        note: 用户确认任务回顾、知识总结和思政内容不再单列节点，分别采用提交前核对、提交后自动总结和过程化职业判断。
+  - id: REQ-004
+    title: 为每个教学实例提供案例隔离的 AI 学习助手
+    type: functional
+    priority: must
+    status: confirmed
+    description: AI 根据当前学生学习实例加载对应案例版本、任务关卡、已授权材料和学生当前成果，按需解答学生在本案例中遇到的问题；不同案例和不同版本的上下文严格隔离。
+    source:
+      - inbox/REQ-20260830-007.md
+    acceptance_criteria:
+      - Given 学生进入任一任务关卡，when 主动打开 AI 助手，then AI 能识别当前案例、岗位、关卡目标和当前待形成的证据。
+      - Given 学生就案例事实、合同程序、计算方法或证据组织提问，when AI 回答，then 回答只引用当前教学实例案例快照及教师授权材料；材料不足时明确说明无法判断并指出需要核验的材料。
+      - Given 学生已保存当前关卡草稿，when 请求 AI 检查，then AI 可读取该草稿并指出遗漏、矛盾或检查步骤，但不替学生直接生成可提交的完整最终成果。
+      - Given 学生未使用 AI，when 完成关卡或正式提交，then AI 使用次数为零不阻塞流程、不扣分，也不影响完成状态。
+      - Given 教师切换案例或创建教学实例新版本，when 学生进入新学习实例，then AI 创建或切换到新上下文，不注入原案例的事实、证据、草稿和对话记忆。
+      - Given 学生查看历史 AI 对话，when 对话属于旧案例或旧教学实例，then 页面明确显示其案例名称和版本并保持只读，不作为当前回答上下文。
+      - Given 学生在不同关卡打开 AI，when 系统构建请求上下文，then 除案例快照外还包含当前关卡、当前草稿、已选证据和适用的诊断支架，且不加载无关个人数据。
+      - Given 学生与 AI 对话，when 系统保存伴学数据，then 仅保存对话记录、归纳后的问题主题和累计使用次数，不生成或保存思维质量分数。
+      - Given 系统重算学生能力，when 汇总学习证据，then AI 使用次数、提问次数和对话内容不直接计入能力分数，也不因未使用 AI 扣分。
+    affected_areas:
+      - app/student-views/tutor.tsx
+      - app/student-views/learning-path.tsx
+      - server/tutor-workspace.mjs
+      - server/ai-tutor.mjs
+      - server/teaching-run-workspace.mjs
+      - server/session-context.mjs
+      - server/capability-score-service.mjs
+      - server/capability-workspace.mjs
+    dependencies:
+      - REQ-003
+    open_questions:
+      - 教师是否可以为某个教学实例补充 AI 专用说明、参考条款和禁止回答范围？
+    evidence:
+      - kind: user-fact
+        source: inbox/REQ-20260830-007.md
+        note: 用户明确将 AI 定位为按需辅助，并要求每个案例加载不同上下文。
+      - kind: repository-fact
+        source: server/tutor-workspace.mjs
+        note: 当前已优先从学生学习实例的 case_snapshot 加载项目、争议、事件和证据，并按 case_id 与 student_learning_run_id 隔离活动对话。
+      - kind: repository-fact
+        source: server/ai-tutor.mjs
+        note: 当前系统提示词已包含案例、任务、事件和证据，但定位为苏格拉底追问，并对每轮学生输入计算思维质量分数。
+      - kind: repository-fact
+        source: app/student-views/tutor.tsx
+        note: 当前学生端突出显示“苏格拉底伴学”和“本轮思维质量”，尚未把 AI 呈现为关卡内按需问题助手。
+      - kind: user-fact
+        source: inbox/REQ-20260830-008.md
+        note: 用户明确 AI 仅保留对话记录、问题主题和使用次数，取消思维质量评分。
+      - kind: repository-fact
+        source: server/capability-score-service.mjs
+        note: 当前能力重算会聚合 AI 消息的 thinking_score，后续实施需解除 AI 使用与能力评分的直接关系。
+  - id: REQ-005
+    title: 将课后提升改为非做题式成果复盘
+    type: functional
+    priority: must
+    status: confirmed
+    description: 教师完成成果审核后系统自动结束本轮；学生课后只查看教师评价、一个关键建议和下一案例关注点，不承担题目、修订、反思、收藏或再次提交任务。
+    source:
+      - inbox/REQ-20260830-009.md
+      - inbox/REQ-20260830-010.md
+      - inbox/REQ-20260830-011.md
+      - inbox/REQ-20260830-012.md
+    acceptance_criteria:
+      - Given 教师完成最终成果审核，when 审核结果保存，then 当前学生学习实例自动结束，不等待学生完成任何课后动作。
+      - Given 学生进入课后页面，when 页面加载，then 只展示教师评价、本轮一个关键亮点或问题、以及下一案例关注点。
+      - Given 学生存在未稳定能力，when 本轮结束，then 系统将其作为下一教学实例的默认支架依据，不在课后继续要求学生修订或重新取证。
+      - Given 学生不访问课后页面，when 系统计算本轮完成状态，then 不影响学习实例完成。
+      - Given 学生查看课后反馈，when 阅读结束，then 不需要确认、答题、填写反思、收藏方法卡或再次提交。
+      - Given 学生对反馈存在疑问，when 主动打开 AI 助手，then AI 可基于当前案例和教师反馈解释，但使用 AI 完全可选且不影响完成状态。
+    affected_areas:
+      - app/student-views/wrong-book.tsx
+      - app/student-views/profile.tsx
+      - server/wrong-question-workspace.mjs
+      - server/capability-workspace.mjs
+      - server/learning-run-closure-service.mjs
+      - server/capability-score-service.mjs
+      - server/session-context.mjs
+    dependencies:
+      - REQ-002
+      - REQ-003
+      - REQ-004
+    open_questions:
+      - 页面名称使用“课后反馈”还是保留“课后提升”？
+    evidence:
+      - kind: user-fact
+        source: inbox/REQ-20260830-009.md
+        note: 用户要求讨论课后提升，当前方案尚待确认。
+      - kind: repository-fact
+        source: app/student-views/wrong-book.tsx
+        note: 当前页面同时展示三段文字式能力补救、错题详情、同源重练与资源提示，并提示两轮失败后转教师处理。
+      - kind: repository-fact
+        source: server/wrong-question-workspace.mjs
+        note: 当前第二次未通过会写入 teacher_attention_at，且存在教师 achieved/carry_forward 处置接口。
+      - kind: repository-fact
+        source: server/learning-run-closure-service.mjs
+        note: 当前未完成资源、能力干预、错题和补充诊断都会阻塞学习实例闭环。
+      - kind: repository-fact
+        source: server/capability-workspace.mjs
+        note: 当前补救再次取证需要教师审核，并按原证据20%加教师审核补救证据80%参与能力重算。
+      - kind: user-fact
+        source: inbox/REQ-20260830-011.md
+        note: 用户明确课后不再做题，需改为其他非测验式提升方式。
+      - kind: user-fact
+        source: inbox/REQ-20260830-012.md
+        note: 用户认为错误回放、定点修订和方法卡仍复杂，要求继续简化为纯反馈模式。
+      - kind: user-fact
+        source: inbox/REQ-20260830-013.md
+        note: 用户确认纯反馈模式并转入成长画像讨论。
+  - id: REQ-006
+    title: 将成长画像简化为跨案例能力证据视图
+    type: functional
+    priority: must
+    status: proposed
+    description: 成长画像只回答本轮表现、跨案例变化和下一案例关注点，使用少量稳定能力维度及可追溯成果证据，不承载补救任务、再次取证或复杂闭环操作。
+    source:
+      - inbox/REQ-20260830-013.md
+    acceptance_criteria:
+      - Given 学生进入成长画像，when 页面加载，then 首屏只展示本轮概况、少量核心能力状态、教师评价和一个下一案例关注点。
+      - Given 系统计算能力状态，when 汇总证据，then 不使用 AI 对话分数、反思字数、资源完成奖励或课后错题数量直接增减能力。
+      - Given 学生查看某项能力，when 展开证据，then 能追溯到责任研判、工期费用计算、证据组织、最终成果或教师量规中的具体来源。
+      - Given 学生只在一个案例中表现达标，when 展示状态，then 标记为“本轮达标”而非“稳定掌握”；只有在不同案例形成连续有效证据后才显示稳定。
+      - Given 学生完成多个教学实例，when 查看成长轨迹，then 按案例展示最近几轮的状态变化，而不是只显示当前学习实例。
+      - Given 某项能力尚未稳定，when 生成下一案例关注点，then 该关注点同步成为下一教学实例的默认支架依据，但不在画像页生成任务。
+      - Given 学生查看画像，when 页面呈现，then 不显示八步闭环、补救任务、再次取证表单、复杂计分公式或“距离目标还差多少分”等操作性信息。
+    affected_areas:
+      - app/student-views/profile.tsx
+      - server/capability-workspace.mjs
+      - server/capability-score-service.mjs
+      - server/session-context.mjs
+    dependencies:
+      - REQ-003
+      - REQ-004
+      - REQ-005
+    open_questions:
+      - 学生端是否保留百分制分数，还是只展示“需关注、发展中、本轮达标、稳定”状态？
+      - 核心能力维度保留四项还是五项？
+      - 成长轨迹展示最近三个案例还是全部历史案例？
+    evidence:
+      - kind: user-fact
+        source: inbox/REQ-20260830-013.md
+        note: 用户开始讨论成长画像，尚未确认最终方案。
+      - kind: repository-fact
+        source: app/student-views/profile.tsx
+        note: 当前同页包含综合分、雷达图、下一补救、八步闭环、再次取证和八项能力证据卡，信息和操作过多。
+      - kind: repository-fact
+        source: server/capability-score-service.mjs
+        note: 当前能力公式包含 AI 思维评分、反思字数、资源奖励、错题加减分及表单非空完整度，与已确认的新逻辑冲突。
+      - kind: repository-fact
+        source: server/capability-workspace.mjs
+        note: 当前画像主要读取当前学生学习实例，尚未在学生页面呈现跨案例能力趋势。
+  - id: REQ-007
+    title: 将个人设置收敛为只读身份与账号安全
+    type: functional
+    priority: must
+    status: proposed
+    description: 学生和教师个人设置只用于查看学校维护的身份信息及修改本人密码；班级归属、授课范围、角色和账号标识由管理员维护，个人用户不得自行修改。
+    source:
+      - inbox/REQ-20260830-014.md
+    acceptance_criteria:
+      - Given 学生进入个人设置，when 查看姓名、学号、角色、班级和当前课程，then 信息为只读并明确提示由管理员维护。
+      - Given 教师进入个人设置，when 查看姓名、工号、角色和授课班级，then 信息为只读；教师只能在教学页面切换当前查看班级，不能在个人设置增删授课范围。
+      - Given 学生或教师修改密码，when 提交，then 必须验证原密码、两次新密码一致且满足密码规则，成功后给出明确反馈。
+      - Given 用户忘记密码或身份信息错误，when 查看帮助说明，then 页面引导联系管理员，由管理员执行教师或学生密码重置及资料修正。
+      - Given 用户进入个人设置，when 页面加载，then 只保留基本资料和账号安全两个区域，不展示学习进度、能力画像、班级编辑器或尚未真实支持的通知偏好。
+      - Given 客户端尝试提交学生班级或教师授课班级修改，when 请求到达服务端，then 服务端拒绝普通用户修改管理关系，仅允许管理员接口变更。
+    affected_areas:
+      - app/components/settings-panel.tsx
+      - server/index.mjs
+      - server/admin-workspace.mjs
+      - app/admin/page.tsx
+    dependencies: []
+    open_questions:
+      - 是否允许用户自定义头像或头像颜色？当前建议暂不增加，继续使用姓名首字头像。
+      - 管理员重置密码后，是否要求用户首次登录必须修改密码？当前建议要求。
+      - 密码最低长度保留 6 位还是提高到 8 位？当前建议至少 8 位。
+    evidence:
+      - kind: user-fact
+        source: inbox/REQ-20260830-014.md
+        note: 用户要求讨论个人设置，尚未确认最终方案。
+      - kind: repository-fact
+        source: app/components/settings-panel.tsx
+        note: 当前学生有班级编辑器，教师可添加或移除管理班级，个人设置包含资料、班级和安全三个页签。
+      - kind: repository-fact
+        source: server/index.mjs
+        note: 当前 update-profile 接口允许学生更新 class_name，并允许教师更新 managed_classes。
+      - kind: repository-fact
+        source: server/admin-workspace.mjs
+        note: 管理员端已经具备教师和学生密码重置能力，可承接忘记密码流程。
+  - id: REQ-008
+    title: 以当前教学实例重构教师端主线
+    type: functional
+    priority: must
+    status: proposed
+    description: 教师端围绕当前教学实例组织课前准备、课堂总览、成果审核和班级能力分析；内容资产与学生管理作为支撑区域，不再把预警、分层、补救和资源推送拆成多个并列业务入口。
+    source:
+      - inbox/REQ-20260830-015.md
+    acceptance_criteria:
+      - Given 教师进入系统，when 存在当前教学实例，then 首页优先展示实例状态、唯一下一步、课前准备情况、课堂风险或待审核成果。
+      - Given 教师创建教学实例，when 完成活动、模板、案例、班级和时间设置，then 系统冻结案例及教学包版本并在一个准备流程中完成检查、预览和发布。
+      - Given 教学进入课中，when 教师打开课堂总览，then 一个屏幕内展示四关完成分布、需要关注的学生和待审核数量，不显示 AI 思维评分、护栏命中或独立学情预警页面。
+      - Given 学生提交最终成果，when 教师审核，then 系统完成自动完整性检查，教师只进行一次岗位成果量规评价并填写简短反馈。
+      - Given 教师完成成果审核，when 最后一份必需审核保存，then 系统生成学生课后反馈和成长画像并允许实例自动完成，不要求教师启动课后补强。
+      - Given 教师查看班级能力，when 页面加载，then 只展示五项能力分布、跨案例趋势和下一轮教学关注点，不创建批量补救任务或再次取证审核队列。
+      - Given 教师管理内容，when 进入内容中心，then 案例、诊断题和学习资源按二级页签组织，并清楚区分内容资产与某个教学实例中的已冻结版本。
+      - Given 教师管理学生，when 进入学生管理，then 支持导入和按学号、姓名、班级直接添加；授课关系由管理员维护，不在个人设置中修改。
+    affected_areas:
+      - app/navigation.ts
+      - app/teacher-views/teaching-runs.tsx
+      - app/teacher-views/classroom.tsx
+      - app/teacher-views/work-order.tsx
+      - app/teacher-views/capability-center.tsx
+      - app/teacher-views/resource-center.tsx
+      - app/teacher-views/teacher-cases.tsx
+      - app/teacher-views/question-bank.tsx
+      - app/teacher-views/diagnostics.tsx
+      - server/teaching-run-workspace.mjs
+      - server/teacher-workspace.mjs
+      - server/capability-workspace.mjs
+      - server/learning-run-closure-service.mjs
+    dependencies:
+      - REQ-003
+      - REQ-004
+      - REQ-005
+      - REQ-006
+      - REQ-007
+    open_questions:
+      - 教师一级导航是否接受收敛为教学工作台、内容中心、能力分析、学生管理和个人设置？
+      - 教学实例的课前包审核是教师自审后直接发布，还是仍保留额外审核状态？
+      - 成果审核是否要求全部学生逐份审核，还是允许量规相同且系统检查通过时批量确认部分项目？
+      - 教学实例完成是最后一份成果审核后自动完成，还是保留教师手动“结束本轮”？
+    evidence:
+      - kind: user-fact
+        source: inbox/REQ-20260830-015.md
+        note: 用户开始讨论教师端整体方案，尚未确认最终设计。
+      - kind: repository-fact
+        source: app/navigation.ts
+        note: 当前教师端存在十余个一级业务入口，资源、组卷、预警和能力闭环分散。
+      - kind: repository-fact
+        source: app/teacher-views/classroom.tsx
+        note: 当前课堂总览展示 AI 思维质量、护栏命中、资源升级和补救复核等旧指标，且节点分布仍沿用旧阶段。
+      - kind: repository-fact
+        source: app/teacher-views/capability-center.tsx
+        note: 当前能力中心包含一键发起补救、学生干预队列和再次取证审核，与已确认的纯反馈课后逻辑冲突。
+      - kind: repository-fact
+        source: app/teacher-views/teaching-runs.tsx
+        note: 当前实例状态仍需要进入课后补强并手动结束，未对齐审核后纯反馈闭环。

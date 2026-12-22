@@ -1,0 +1,158 @@
+requirements:
+  - id: REQ-001
+    title: 连续发布向导
+    type: functional
+    priority: must
+    status: implemented
+    description: 教师在教学工作台按七个步骤装配并发布一个完整教学案例包。
+    source:
+      - inbox/REQ-20260908-001.md
+    acceptance_criteria:
+      - "创建草稿后，同一页面依次显示案例、音频、课前诊断、分层资源、四关确认、课后检测和整包发布七步。"
+      - "切换步骤不丢失当前班级、教学实例或案例版本，刷新后从服务端恢复各步完成状态。"
+      - "每一步显示完成、待完成或阻塞状态，并提供唯一明确的下一步操作。"
+    affected_areas:
+      - app/teacher-views/teaching-runs.tsx
+      - app/teacher-views/teaching-workbench.tsx
+    dependencies: []
+    open_questions: []
+    evidence:
+      - kind: user-fact
+        source: inbox/REQ-20260908-001.md
+        note: 用户要求以完整案例为标准组织教师发布流程。
+      - kind: repository-fact
+        source: app/teacher-views/content-center.tsx
+        note: 当前诊断、课后习题和资源分别位于内容中心标签。
+
+  - id: REQ-002
+    title: 草稿阶段绑定课前与课后试卷
+    type: data
+    priority: must
+    status: implemented
+    description: 课前诊断卷和课后检测卷在教学实例草稿阶段绑定，发布时再为学生创建分配。
+    source:
+      - inbox/REQ-20260908-001.md
+    acceptance_criteria:
+      - "草稿轮次可分别绑定一套3—5题课前诊断和一套3—10题课后检测，题目必须属于当前案例且已审核。"
+      - "教学实例发布时为班级学生幂等创建两类试卷分配，重复发布不产生重复数据。"
+      - "已发布轮次不能通过普通配置接口静默替换已绑定试卷。"
+    affected_areas:
+      - db/migrations
+      - server/diagnostic-workspace.mjs
+      - server/teaching-run-workspace.mjs
+    dependencies: [REQ-001]
+    open_questions: []
+    evidence:
+      - kind: repository-fact
+        source: server/diagnostic-workspace.mjs
+        note: 当前诊断发布在草稿阶段找不到学生实例，课后练习限制轮次已开放。
+
+  - id: REQ-003
+    title: 本轮分层资源配置
+    type: functional
+    priority: must
+    status: implemented
+    description: 发布向导为当前教学实例选择三档补充资源及必做规则。
+    source:
+      - inbox/REQ-20260908-001.md
+    acceptance_criteria:
+      - "教师可在向导中为三档学生选择资源包并保存是否必做。"
+      - "选择列表只出现具备学习内容的资源包，保存结果绑定当前教学实例。"
+      - "学生完成课前诊断后仍按诊断层级自动收到对应资源。"
+    affected_areas:
+      - app/teacher-views/resource-center.tsx
+      - server/teacher-workspace.mjs
+    dependencies: [REQ-002]
+    open_questions: []
+    evidence:
+      - kind: repository-fact
+        source: db/migrations/016_teaching_run_resource_rules.mjs
+        note: 当前已有按教学实例和诊断层级绑定资源包的数据表。
+
+  - id: REQ-004
+    title: 固定四关确认
+    type: constraint
+    priority: must
+    status: implemented
+    description: 四个任务关卡由教学活动模板固定，教师只能预览完整性和评价依据，不能随意改变结构。
+    source:
+      - inbox/REQ-20260908-001.md
+    acceptance_criteria:
+      - "向导固定显示责任与依据、工期与费用、成果形成、提交审核四关及其成果字段。"
+      - "案例缺少四关必需字段、证据或量规时，该步骤显示具体阻塞项并禁止进入最终发布。"
+    affected_areas:
+      - app/teacher-views/teaching-runs.tsx
+      - server/teaching-run-workspace.mjs
+      - domain/work-order-policy.mjs
+    dependencies: [REQ-001]
+    open_questions: []
+    evidence:
+      - kind: user-fact
+        source: inbox/REQ-20260908-001.md
+        note: 用户明确任务路线固定。
+
+  - id: REQ-005
+    title: 音频确认与文字降级
+    type: functional
+    priority: must
+    status: implemented
+    description: 音频属于当前案例版本的任务导入步骤，教师确认音频或确认仅使用文字预告。
+    source:
+      - inbox/REQ-20260908-001.md
+    acceptance_criteria:
+      - "教师可编辑预告文案、选择音色和语速、生成试听并确认使用。"
+      - "TTS失败时教师可明确选择仅文字发布，最终检查显示该选择而不是永久阻塞。"
+      - "发布后文案、音频及文字降级选择不可被案例库后续修改覆盖。"
+    affected_areas:
+      - server/briefing-workspace.mjs
+      - app/teacher-views/teaching-runs.tsx
+    dependencies: [REQ-001]
+    open_questions: []
+    evidence:
+      - kind: repository-fact
+        source: server/briefing-workspace.mjs
+        note: 当前已有按教学实例和案例版本保存文案、音频与确认状态的能力。
+
+  - id: REQ-006
+    title: 整包检查与原子发布
+    type: functional
+    priority: must
+    status: implemented
+    description: 服务端统一计算发布准备状态，全部必需项满足后一次发布整包。
+    source:
+      - inbox/REQ-20260908-001.md
+    acceptance_criteria:
+      - "最终检查返回每一步的服务端完成状态和可处理的阻塞原因。"
+      - "缺少案例兼容性、音频或文字确认、课前诊断、三档资源、四关模板或课后检测时，不能提交发布审核。"
+      - "发布事务同时创建学生学习实例和两类试卷分配；任一步失败则整次发布回滚。"
+    affected_areas:
+      - server/teaching-run-workspace.mjs
+      - server/index.mjs
+    dependencies: [REQ-002, REQ-003, REQ-004, REQ-005]
+    open_questions: []
+    evidence:
+      - kind: repository-fact
+        source: server/teaching-run-workspace.mjs
+        note: 当前发布只创建学生学习实例，尚未统一验证或装配教学包。
+
+  - id: REQ-007
+    title: 学生按阶段解锁
+    type: functional
+    priority: must
+    status: implemented
+    description: 整包一次发布后，学生仅在适合的学习阶段访问相应内容。
+    source:
+      - inbox/REQ-20260908-001.md
+    acceptance_criteria:
+      - "课前诊断与分层资源按现有课前流程开放，四关在课堂流程使用。"
+      - "课后检测在该学生成果评价发布前显示未解锁，评价发布后可作答。"
+      - "学生无法通过直接请求提前提交尚未解锁的课后检测。"
+    affected_areas:
+      - server/diagnostic-workspace.mjs
+      - app/student-views/wrong-book.tsx
+    dependencies: [REQ-006]
+    open_questions: []
+    evidence:
+      - kind: assumption
+        source: specs/REQ-20260908-001/overview.md
+        note: 课后检测按学生个人成果审核状态解锁。

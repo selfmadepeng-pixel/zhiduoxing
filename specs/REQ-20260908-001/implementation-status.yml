@@ -1,0 +1,62 @@
+implementation:
+  status: implemented
+  reported_at: "2026-09-08T15:30:00+08:00"
+  evidence:
+    files:
+      - db/migrations/026_teaching_run_papers.mjs
+      - server/teaching-run-workspace.mjs
+      - server/diagnostic-workspace.mjs
+      - server/briefing-workspace.mjs
+      - server/teacher-workspace.mjs
+      - app/teacher-views/teaching-package-builder.tsx
+      - app/teacher-views/teaching-runs.tsx
+      - app/student-views/wrong-book.tsx
+    tests:
+      - "node node_modules/typescript/bin/tsc --noEmit: passed"
+      - "targeted ESLint: passed"
+      - "Next.js production build: passed"
+      - "node --test tests/*.test.mjs: 234 total, 221 passed, 13 skipped, 0 failed"
+    commits: []
+  requirements:
+    - id: REQ-001
+      status: implemented
+      files: [app/teacher-views/teaching-package-builder.tsx, app/teacher-views/teaching-runs.tsx]
+      tests: [tests/teaching-run-lifecycle.test.mjs]
+      deviation_reason: null
+      verification: "Seven labeled steps and server-restored completion states verified by source contract test and production build."
+    - id: REQ-002
+      status: implemented
+      files: [db/migrations/026_teaching_run_papers.mjs, server/diagnostic-workspace.mjs]
+      tests: [tests/teaching-run-paper-configuration.test.mjs]
+      deviation_reason: null
+      verification: "Draft binding, no early assignment, and non-draft rejection tests passed."
+    - id: REQ-003
+      status: implemented
+      files: [app/teacher-views/teaching-package-builder.tsx, server/teacher-workspace.mjs]
+      tests: [tests/resource-auto-routing.test.mjs, tests/teaching-run-lifecycle.test.mjs]
+      deviation_reason: null
+      verification: "Three-level resource selection and draft-only persistence verified."
+    - id: REQ-004
+      status: implemented
+      files: [app/teacher-views/teaching-package-builder.tsx, server/teaching-run-workspace.mjs]
+      tests: [tests/task-stage-navigation.test.mjs, tests/teaching-run-lifecycle.test.mjs]
+      deviation_reason: null
+      verification: "Fixed four-stage route and rubric readiness gate verified."
+    - id: REQ-005
+      status: implemented
+      files: [server/briefing-workspace.mjs, server/index.mjs, app/teacher-views/teaching-package-builder.tsx]
+      tests: [tests/briefing-workspace.test.mjs]
+      deviation_reason: null
+      verification: "Audio approval and explicit text-only approval both passed."
+    - id: REQ-006
+      status: implemented
+      files: [server/teaching-run-workspace.mjs]
+      tests: [tests/teaching-run-lifecycle.test.mjs, tests/teaching-run-paper-configuration.test.mjs]
+      deviation_reason: null
+      verification: "Server readiness guard and transactional assignment SQL verified."
+    - id: REQ-007
+      status: implemented
+      files: [server/diagnostic-workspace.mjs, app/student-views/wrong-book.tsx]
+      tests: [tests/postclass-exercise-flow.test.mjs, tests/student-postclass-simplification.test.mjs]
+      deviation_reason: null
+      verification: "Read and submit paths share the reviewed-submission unlock gate."

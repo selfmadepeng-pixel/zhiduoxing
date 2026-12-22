@@ -1,0 +1,246 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+
+type TeachingRunAction = "submit_review" | "publish" | "start_preclass" | "start_inclass" | "start_review" | "complete" | "archive" | "pause" | "resume";
+type TeachingRunWorkspace = {
+  selectedClass: { id: number; code: string; name: string; schoolYear: string };
+  classes: Array<{ id: number; code: string; name: string; schoolYear: string }>;
+  currentRun: null | {
+    id: number; code: string; status: string; previousStatus: string | null; lockVersion: number; versionNo: number;
+    caseId: number; caseVersionId: number; caseCode: string; projectName: string; disputeTitle: string;
+    plannedStartAt: string | null; deadlineAt: string | null; availableActions: TeachingRunAction[];
+  };
+  activities: Array<{ id: number; code: string; name: string; plannedHours: number; templateVersionId: number; templateVersionNo: number; templateName: string }>;
+  cases: Array<{ id: number; code: string; projectName: string; disputeTitle: string; caseVersionId: number; versionNo: number; activityId: number | null; compatibilityStatus: string }>;
+};
+type TeachingRunBriefing = {
+  id: number; teachingRunId: number; caseVersionId: number; script: string; voiceId: string;
+  speechRate: number; audioFormat: "mp3" | "ogg_opus"; durationSeconds: number | null;
+  audioSize: number | null; status: "draft" | "generating" | "ready" | "approved" | "failed" | "stale";
+  versionNo: number; audioUrl: string; lastError: string; generatedAt: string | null; approvedAt: string | null;
+};
+type TeachingRunBlocker = {
+  studentId: number; name: string; studentNo: string; status: string; readinessStatus: string;
+  currentStageCode: string | null; completionPercent: number; closureStatus: string;
+};
+type TeachingRunRequestError = Error & { blockers?: TeachingRunBlocker[]; unfinishedCount?: number };
+
+const statusLabels: Record<string, string> = {
+  draft: "待完成发布检查", pending_review: "课前包待确认", published: "已发布", preclass_active: "课前准备中",
+  inclass_active: "课堂进行中", reviewing: "成果审核中", postclass_active: "评价已发布",
+  paused: "已暂停", completed: "本轮已完成", archived: "已归档",
+};
+const actionLabels: Record<TeachingRunAction, string> = {
+  submit_review: "完成发布前检查", publish: "确认并发布给学生", start_preclass: "开放课前准备",
+  start_inclass: "开始课堂", start_review: "收取最终成果",
+  complete: "结束本轮", archive: "归档实例", pause: "暂停本轮", resume: "恢复本轮",
+};
+const runPhases = [
+  { id: "prepare", step: "01", label: "准备与发布", hint: "案例、工单、课前包" },
+  { id: "preclass", step: "02", label: "课前准备", hint: "学生接单与准备状态" },
+  { id: "inclass", step: "03", label: "课堂实施", hint: "四关进度与成果提交" },
+  { id: "close", step: "04", label: "评价与结束", hint: "一次审核并形成结果" },
+] as const;
+
+async function requestTeachingRun(path: string, options: RequestInit = {}) {
+  const token = window.sessionStorage.getItem("qisi_session");
+  const response = await fetch(path, { ...options, headers: { "Content-Type": "application/json", Authorization: `Bearer ${token || ""}`, ...(options.headers || {}) } });
+  const result = await response.json();
+  if (!response.ok) {
+    const error = new Error(result.message || "教学实例操作失败") as TeachingRunRequestError;
+    error.blockers = Array.isArray(result.blockers) ? result.blockers : [];
+    error.unfinishedCount = Number(result.unfinishedCount || 0);
+    throw error;
+  }
+  return result;
+}
+
+function phaseIndex(status: string | undefined) {
+  if (["draft", "pending_review", "published"].includes(status || "")) return 0;
+  if (status === "preclass_active") return 1;
+  if (status === "inclass_active") return 2;
+  if (["reviewing", "postclass_active", "completed", "archived"].includes(status || "")) return 3;
+  return -1;
+}
+
+function toLocalDateTimeInput(date: Date) {
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+}
+
+export function TeacherTeachingRuns({ notify, selectedClass, setSelectedClass }: { notify: (text: string) => void; selectedClass: string; setSelectedClass: (value: string) => void }) {
+  const notifyRef = useRef(notify);
+  notifyRef.current = notify;
+  const [data, setData] = useState<TeachingRunWorkspace | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+  const [showCreate, setShowCreate] = useState(false);
+  const [form, setForm] = useState({ activityId: 0, caseId: 0, plannedStartAt: "", deadlineAt: "" });
+  const [actionBlockers, setActionBlockers] = useState<{ message: string; unfinishedCount: number; blockers: TeachingRunBlocker[] } | null>(null);
+  const [briefing, setBriefing] = useState<TeachingRunBriefing | null>(null);
+  const [briefingEditable, setBriefingEditable] = useState(false);
+  const [briefingForm, setBriefingForm] = useState({ script: "", voiceId: "zh_female_xiaohe_uranus_bigtts", speechRate: 0 });
+  const minimumStartAt = useMemo(() => {
+    const nextMinute = new Date(Date.now() + 60_000);
+    nextMinute.setSeconds(0, 0);
+    return toLocalDateTimeInput(nextMinute);
+  }, []);
+
+  const load = useCallback(async () => {
+    setLoading(true); setError("");
+    try {
+      const result = await requestTeachingRun(`/api/teacher/teaching-runs?class=${encodeURIComponent(selectedClass)}`);
+      setData(result);
+      setActionBlockers(null);
+      setForm(current => ({ ...current, activityId: current.activityId || result.activities[0]?.id || 0, caseId: current.caseId || result.cases[0]?.id || 0 }));
+      if (!result.currentRun) setShowCreate(true);
+    } catch (loadError) { setError(loadError instanceof Error ? loadError.message : "教学实例加载失败"); }
+    finally { setLoading(false); }
+  }, [selectedClass]);
+  useEffect(() => {
+    if (!selectedClass) return;
+    const timer = window.setTimeout(() => void load(), 0);
+    return () => window.clearTimeout(timer);
+  }, [load, selectedClass]);
+  useEffect(() => {
+    const runId = data?.currentRun?.id;
+    if (!runId) { setBriefing(null); return; }
+    let active = true;
+    requestTeachingRun(`/api/teacher/teaching-runs/${runId}/briefing`)
+      .then(result => {
+        if (!active) return;
+        setBriefing(result.briefing);
+        setBriefingEditable(Boolean(result.editable));
+        setBriefingForm({ script: result.briefing.script, voiceId: result.briefing.voiceId, speechRate: result.briefing.speechRate });
+      })
+      .catch(loadError => { if (active) notifyRef.current(loadError instanceof Error ? loadError.message : "语音预告加载失败"); });
+    return () => { active = false; };
+  }, [data?.currentRun?.id]);
+
+  const selectedActivity = useMemo(() => data?.activities.find(item => item.id === form.activityId) || null, [data, form.activityId]);
+  const createRun = async () => {
+    if (!data || !selectedActivity || !form.caseId) return notify("请选择教学活动和主案例");
+    if (!form.plannedStartAt || !form.deadlineAt) return notify("请设置开放时间和截止时间");
+    if (new Date(form.plannedStartAt).getTime() < Date.now()) return notify("开放时间不能早于当前时间");
+    if (new Date(form.deadlineAt).getTime() <= new Date(form.plannedStartAt).getTime()) return notify("截止时间必须晚于开放时间");
+    setBusy("create");
+    try {
+      const result = await requestTeachingRun("/api/teacher/teaching-runs", {
+        method: "POST", headers: { "Idempotency-Key": crypto.randomUUID() },
+        body: JSON.stringify({ ...form, classId: data.selectedClass.id, templateVersionId: selectedActivity.templateVersionId }),
+      });
+      notify(result.message); setShowCreate(false); await load();
+    } catch (createError) { notify(createError instanceof Error ? createError.message : "创建失败"); }
+    finally { setBusy(""); }
+  };
+  const transition = async (action: TeachingRunAction) => {
+    if (!data?.currentRun) return;
+    if (["publish", "complete", "archive"].includes(action) && !window.confirm(`确认${actionLabels[action]}？该操作会改变全班当前教学状态。`)) return;
+    setBusy(action);
+    setActionBlockers(null);
+    try {
+      const result = await requestTeachingRun(`/api/teacher/teaching-runs/${data.currentRun.id}/actions/${action}`, {
+        method: "POST", headers: { "Idempotency-Key": crypto.randomUUID() },
+        body: JSON.stringify({ lockVersion: data.currentRun.lockVersion }),
+      });
+      notify(result.message); await load(); window.dispatchEvent(new Event("qisi:progress-updated"));
+    } catch (transitionError) {
+      const requestError = transitionError as TeachingRunRequestError;
+      if (action === "complete" && requestError.blockers?.length) {
+        setActionBlockers({ message: requestError.message, unfinishedCount: requestError.unfinishedCount || requestError.blockers.length, blockers: requestError.blockers });
+      }
+      notify(transitionError instanceof Error ? transitionError.message : "状态推进失败");
+    }
+    finally { setBusy(""); }
+  };
+  const runBriefingAction = async (action: "save" | "generate" | "approve") => {
+    if (!data?.currentRun) return;
+    setBusy(`briefing-${action}`);
+    try {
+      let result;
+      if (action === "approve") {
+        result = await requestTeachingRun(`/api/teacher/teaching-runs/${data.currentRun.id}/briefing/approve`, { method: "POST" });
+      } else {
+        result = await requestTeachingRun(`/api/teacher/teaching-runs/${data.currentRun.id}/briefing`, {
+          method: "POST", body: JSON.stringify(briefingForm),
+        });
+        if (action === "generate") result = await requestTeachingRun(`/api/teacher/teaching-runs/${data.currentRun.id}/briefing/generate`, { method: "POST" });
+      }
+      setBriefing(result.briefing);
+      setBriefingForm(current => ({ ...current, script: result.briefing.script, voiceId: result.briefing.voiceId, speechRate: result.briefing.speechRate }));
+      notify(result.message);
+    } catch (actionError) { notify(actionError instanceof Error ? actionError.message : "语音操作失败"); }
+    finally { setBusy(""); }
+  };
+
+  if (loading) return <div className="teacher-data-state"><span>◇</span><h2>正在读取教学实例</h2><p>正在核对班级、活动、模板和案例版本。</p></div>;
+  if (error || !data) return <div className="teacher-data-state"><span>!</span><h2>教学实例暂不可用</h2><p>{error}</p><button className="primary-button" onClick={() => void load()}>重新加载</button></div>;
+  const run = data.currentRun;
+  const displayStatus = run?.status === "paused" ? run.previousStatus || "paused" : run?.status;
+  const currentIndex = phaseIndex(displayStatus);
+  const canCreate = !run || run.status === "completed";
+  const mainAction = run?.availableActions.find(action => !["pause", "resume", "archive"].includes(action));
+  const utilityActions = run?.availableActions.filter(action => ["pause", "resume", "archive"].includes(action)) || [];
+
+  return <div className="page-stack tr-page">
+    <header className="tr-heading"><div><span className="section-kicker">INSTANCE & RELEASE · 实例与发布</span><h1>先把本轮教学准备清楚，再交给学生。</h1><p>教师只需确认案例、任务成果、班级和时间；发布后全班共享同一内容快照。</p></div><label><span>当前班级</span><select value={selectedClass} onChange={event => setSelectedClass(event.target.value)}>{data.classes.map(item => <option key={item.id}>{item.name}</option>)}</select></label></header>
+
+    {run && <section className="tr-current-card">
+      <div className="tr-current-main"><span>当前教学实例 · V{run.versionNo}</span><h2>{run.disputeTitle}</h2><p>{run.projectName}</p><div><code>{run.code}</code><b className={`tr-status ${run.status}`}>{statusLabels[run.status] || run.status}</b></div></div>
+      <div className="tr-run-meta"><span>主案例快照<strong>{run.caseCode} · 实例 V{run.versionNo}</strong></span><span>开放时间<strong>{run.plannedStartAt ? new Date(run.plannedStartAt).toLocaleString("zh-CN") : "教师确认后开放"}</strong></span><span>截止时间<strong>{run.deadlineAt ? new Date(run.deadlineAt).toLocaleString("zh-CN") : "未设置"}</strong></span></div>
+      <div className="tr-release-checks">
+        <span><i>✓</i><b>主案例</b><small>已冻结版本，不受案例库后续修改影响</small></span>
+        <span><i>✓</i><b>岗位成果</b><small>工单模板与评价量规已绑定</small></span>
+        <span><i>{briefing?.status === "approved" ? "✓" : "○"}</i><b>任务语音</b><small>{briefing?.status === "approved" ? "已按当前案例确认" : "失败时使用同版本文字预告"}</small></span>
+        <span><i>{["draft"].includes(run.status) ? "○" : "✓"}</i><b>课前包</b><small>{run.status === "draft" ? "等待完成发布前整包检查" : "已完成本轮内容确认"}</small></span>
+        <span><i>{["draft", "pending_review"].includes(run.status) ? "○" : "✓"}</i><b>学生实例</b><small>{["draft", "pending_review"].includes(run.status) ? "发布后自动创建" : "已按班级创建并锁定上下文"}</small></span>
+      </div>
+      <div className="tr-actions">
+        {utilityActions.map(action => <button key={action} disabled={Boolean(busy)} onClick={() => void transition(action)}>{busy === action ? "处理中…" : actionLabels[action]}</button>)}
+        {mainAction && <button className="primary" disabled={Boolean(busy)} onClick={() => void transition(mainAction)}>{busy === mainAction ? "处理中…" : `${actionLabels[mainAction]} →`}</button>}
+      </div>
+    </section>}
+
+    {actionBlockers && <section className="tr-blockers-panel">
+      <header><div><span className="section-kicker">CLOSURE BLOCKERS · 结束阻塞</span><h2>待完成学生</h2><p>{actionBlockers.message}</p></div><strong>{actionBlockers.unfinishedCount} 人</strong></header>
+      <div className="tr-blocker-list">
+        {actionBlockers.blockers.map(student => <article key={student.studentId}>
+          <b>{student.name}</b><span>{student.studentNo}</span><small>{student.closureStatus === "open" ? "未完成闭环" : student.closureStatus} · {student.currentStageCode || student.status} · {student.completionPercent}%</small>
+        </article>)}
+      </div>
+      {actionBlockers.unfinishedCount > actionBlockers.blockers.length && <p>仅展示最近 {actionBlockers.blockers.length} 名，请进入成果审核查看完整名单。</p>}
+    </section>}
+
+    {run && briefing && <section className="tr-briefing-panel">
+      <header><div><span className="section-kicker">CASE VOICE · 案例语音</span><h2>任务预告随案例版本一起发布</h2><p>文案来自当前案例快照；生成后先试听，确认后学生才能听到该音频。</p></div><b className={`tr-briefing-status ${briefing.status}`}>{({ draft: "待生成", generating: "生成中", ready: "待确认", approved: "已确认", failed: "生成失败", stale: "需重新生成" } as Record<string, string>)[briefing.status]}</b></header>
+      <div className="tr-briefing-body">
+        <label className="tr-briefing-script"><span>项目经理预告文案</span><textarea value={briefingForm.script} disabled={!briefingEditable || Boolean(busy)} maxLength={500} onChange={event => setBriefingForm({ ...briefingForm, script: event.target.value })}/><small>{briefingForm.script.length}/500 字 · 发布后文案和音频同时冻结</small></label>
+        <aside>
+          <label><span>音色</span><select value={briefingForm.voiceId} disabled={!briefingEditable || Boolean(busy)} onChange={event => setBriefingForm({ ...briefingForm, voiceId: event.target.value })}><option value="zh_female_xiaohe_uranus_bigtts">温和女声 · 小何</option></select></label>
+          <label><span>语速</span><select value={briefingForm.speechRate} disabled={!briefingEditable || Boolean(busy)} onChange={event => setBriefingForm({ ...briefingForm, speechRate: Number(event.target.value) })}><option value={-1}>稍慢</option><option value={0}>标准</option><option value={1}>稍快</option></select></label>
+          {briefing.audioUrl ? <audio key={briefing.audioUrl} controls preload="metadata" src={briefing.audioUrl}/> : <div className="tr-briefing-empty">尚无可试听音频<br/><small>Coze 生成失败时不影响文字预告</small></div>}
+          {briefing.lastError && <p className="tr-briefing-error">{briefing.lastError}</p>}
+        </aside>
+      </div>
+      <footer><span>{briefingEditable ? `案例版本 #${briefing.caseVersionId} · 音频 V${briefing.versionNo}` : "教学实例已发布，语音不可覆盖"}</span><div>{briefingEditable && <button disabled={Boolean(busy)} onClick={() => void runBriefingAction("save")}>{busy === "briefing-save" ? "保存中…" : "保存文案"}</button>}{briefingEditable && <button className="primary" disabled={Boolean(busy)} onClick={() => void runBriefingAction("generate")}>{busy === "briefing-generate" ? "生成中…" : "生成 / 重新生成"}</button>}{briefingEditable && briefing.status === "ready" && <button className="approve" disabled={Boolean(busy)} onClick={() => void runBriefingAction("approve")}>{busy === "briefing-approve" ? "确认中…" : "试听无误，确认使用"}</button>}</div></footer>
+    </section>}
+
+    <section className="tr-timeline tr-timeline-simple" aria-label="教学实例状态进度">{runPhases.map((phase, index) => <div key={phase.id} className={index < currentIndex ? "done" : index === currentIndex ? "current" : ""}><i>{index < currentIndex ? "✓" : phase.step}</i><span>{phase.label}</span><small>{index === currentIndex ? "当前阶段" : index < currentIndex ? "已完成" : phase.hint}</small></div>)}</section>
+
+    <section className="tr-create-panel">
+      <header><div><span className="section-kicker">NEW ROUND · 新教学轮次</span><h2>{run ? "下一轮在这里创建" : "创建本轮教学实例"}</h2><p>选定教学活动和主案例后形成草稿，再完成一次发布前检查即可发布。</p></div>{canCreate && <button onClick={() => setShowCreate(value => !value)}>{showCreate ? "收起设置" : "+ 创建新实例"}</button>}</header>
+      {!canCreate && <div className="tr-create-locked">
+        <div><span>当前实例尚未结束</span><p>完成课后闭环后才能为本班创建下一轮，避免学生同时进入两个当前任务。</p></div>
+        {mainAction === "complete" && <button className="tr-create-locked-action" disabled={Boolean(busy)} onClick={() => transition(mainAction)}>结束当前轮次 →</button>}
+      </div>}
+      {canCreate && showCreate && <div className="tr-form">
+        <label><span>教学活动</span><select value={form.activityId} onChange={event => setForm({ ...form, activityId: Number(event.target.value) })}>{data.activities.map(item => <option key={item.id} value={item.id}>{item.name} · {item.plannedHours} 课时</option>)}</select><small>{selectedActivity ? `${selectedActivity.templateName} V${selectedActivity.templateVersionNo}` : "请选择活动"}</small></label>
+        <label className="wide"><span>主案例</span><select value={form.caseId} onChange={event => setForm({ ...form, caseId: Number(event.target.value) })}>{data.cases.map(item => <option key={item.id} value={item.id}>{item.code} · {item.disputeTitle}{item.compatibilityStatus === "compatible" ? " · 已兼容" : " · 待检查"}</option>)}</select><small>创建时自动检查工单必需字段和证据结构，不兼容的案例不会进入草稿</small></label>
+        <label><span>开放时间</span><input type="datetime-local" min={minimumStartAt} value={form.plannedStartAt} onChange={event => setForm({ ...form, plannedStartAt: event.target.value, deadlineAt: form.deadlineAt && event.target.value >= form.deadlineAt ? "" : form.deadlineAt })}/><small>只能选择当前时间之后</small></label>
+        <label><span>截止时间</span><input type="datetime-local" min={form.plannedStartAt || minimumStartAt} value={form.deadlineAt} onChange={event => setForm({ ...form, deadlineAt: event.target.value })}/><small>必须晚于开放时间</small></label>
+        <button className="primary-button" disabled={busy === "create" || !selectedActivity || !form.caseId} onClick={() => void createRun()}>{busy === "create" ? "正在创建…" : "创建本轮草稿"}</button>
+      </div>}
+    </section>
+  </div>;
+}

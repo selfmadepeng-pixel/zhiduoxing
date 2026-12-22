@@ -1,0 +1,111 @@
+"use client";
+
+import { useState } from "react";
+
+import { useSessionContext, useStudentBusinessCase } from "../hooks";
+import { HomeResourceSummary } from "./resources";
+import type { AuthUser, View } from "../types";
+
+export function Overview({ go, user }: { go: (view: View) => void; user: AuthUser }) {
+  const { caseInfo, caseLoading } = useStudentBusinessCase();
+  const { ctx } = useSessionContext();
+  const [showDemoBanner, setShowDemoBanner] = useState(true);
+
+  const taskMap = ctx?.progress.taskMap;
+  const stageProgress = ctx?.progress.stageProgress;
+  const totalStages = stageProgress?.total ?? 4;
+  const currentStageName = stageProgress?.currentStageName ?? "责任与程序";
+  const currentActivity = stageProgress?.currentActivity ?? 1;
+  const totalActivities = stageProgress?.totalActivities ?? 4;
+  const currentActivityName = stageProgress?.currentActivityName ?? taskMap?.currentNodeName ?? "任务接单";
+  const progressPercent = ctx?.progress.workOrderCompletion?.percent ?? 0;
+  const nextAction = ctx?.nextAction;
+  const isDemo = ctx?.student.isDemoAccount ?? false;
+  const hasActiveResources = ctx?.hasActiveResources ?? false;
+  const closure = ctx?.closure;
+  const primaryRoute: View = nextAction?.targetRoute.includes("awakening") ? "awakening"
+    : nextAction?.targetRoute.includes("diagnosis") ? "diagnosis"
+    : nextAction?.targetRoute.includes("resources") ? "kit"
+    : nextAction?.targetRoute.includes("profile") ? "profile"
+    : "path";
+  const primaryButtonLabel = nextAction?.actionType === "wait" ? "查看审核状态" : nextAction?.actionType === "complete" ? "查看本轮成果" : nextAction?.nodeName || "继续当前任务";
+
+  const todos: Array<{ id: string; num: string; title: string; detail: string; status: string; route: View }> = [];
+  if (nextAction) {
+    todos.push({
+      id: "current",
+      num: "01",
+      title: nextAction.nodeName,
+      detail: `预计用时 ${nextAction.estimatedMinutes} 分钟`,
+      status: "进行中",
+      route: nextAction.targetRoute.includes("awakening") ? "awakening"
+        : nextAction.targetRoute.includes("diagnosis") ? "diagnosis"
+        : nextAction.targetRoute.includes("learning-path") ? "path"
+        : nextAction.targetRoute.includes("resources") ? "kit"
+        : nextAction.targetRoute.includes("profile") ? "profile"
+        : "path",
+    });
+  }
+  if (hasActiveResources && nextAction?.targetRoute !== "/student/resources") {
+    todos.push({ id: "resource", num: "02", title: "完成分层资源学习", detail: "补足当前判断需要的知识与证据", status: "待处理", route: "kit" });
+  }
+
+  return <div className="page-stack student-home-v2">
+    {isDemo && showDemoBanner && <div className="demo-banner"><span>当前登录为【体验账号 ({user.realName})】页面中的诊断成绩、历史提交与教师评价为演示快照数据。体验过程中可自由操作，部分数据重置不影响生产教务。</span><button onClick={() => setShowDemoBanner(false)}>×</button></div>}
+    {ctx?.notices?.map(notice => <div className="run-change-notice" key={notice.id}><i>↻</i><div><strong>{notice.title}</strong><span>{notice.message}</span></div><button onClick={() => go("diagnosis")}>查看补充诊断 →</button></div>)}
+
+    <header className="home-welcome-v2"><div><span>{ctx?.teachingRun?.className || user.className} · 学习首页</span><h1>{user.realName}，欢迎回来</h1><p>围绕当前教学实例，一次完成一个明确动作。</p></div><button onClick={() => go("casehub")}><strong>当前案例</strong><span>{ctx?.activeCase?.title || "等待教师发布"}</span><i>查看案卷 →</i></button></header>
+
+    <section className="home-primary-grid">
+      <article className="current-task-card">
+        <div className="current-task-orbit" />
+        <header><span><i />{caseInfo.code} · {caseLoading ? "同步中" : closure?.label || "当前案例"}</span><div><small>工单完成度</small><strong>{progressPercent}%</strong></div></header>
+        <h2>{caseInfo.project}<br /><em>{caseInfo.disputeTitle}</em></h2>
+        <div className="current-task-meta">
+          <div><span>你的岗位</span><strong>{caseInfo.role}</strong></div>
+          <div><span>当前阶段</span><strong>第 {stageProgress?.currentStage ?? 1}/{totalStages} 关 · {currentStageName}</strong></div>
+          <div><span>当前活动</span><strong>{currentActivity}/{totalActivities} · {currentActivityName}</strong></div>
+        </div>
+        <div className="home-next-action"><span>下一步</span><p>{nextAction?.nodeName || currentActivityName} · 预计 {nextAction?.estimatedMinutes || 20} 分钟</p></div>
+        <footer>
+          <button className="primary-button hero-action" onClick={() => go(primaryRoute)}>
+            <b>▶</b> {primaryButtonLabel}
+          </button>
+          <button onClick={() => go("casehub")}>查看案情材料</button>
+          <button onClick={() => go("tutor")}>问问祁思</button>
+        </footer>
+      </article>
+
+      <aside className="today-task-card">
+        <header><div><span>本轮状态</span><h2>{closure?.label || "正在同步"}</h2></div><small>{ctx?.progress.stageProgress.completed ?? 0}/{ctx?.progress.stageProgress.total ?? 4} 关已完成</small></header>
+        <div className="home-closure-metrics">
+          <span><b>{closure?.workOrder.completed ? "已审核" : "进行中"}</b><small>工单</small></span>
+          <span><b>{closure ? `${closure.requiredResources.completed}/${closure.requiredResources.total}` : "—"}</b><small>必修资源</small></span>
+          <span><b>{ctx?.progress.capabilityMastery.achieved ?? 0}/{ctx?.progress.capabilityMastery.total ?? 8}</b><small>能力达成</small></span>
+        </div>
+        <div className="today-task-list">
+          {todos.map((todo, i) => <button key={todo.id} className={i === 0 ? "active" : ""} onClick={() => go(todo.route)}><i>{todo.num}</i><span><strong>{todo.title}</strong><small>{todo.detail}</small></span><b>{todo.status}</b></button>)}
+        </div>
+        <button className="today-route-link" onClick={() => go(primaryRoute)}>进入当前任务 →</button>
+      </aside>
+    </section>
+
+    {ctx?.activeCase && <section className="case-switch-strip"><header><div><span>当前教学案例</span><small>当前主案例由教师发布的教学实例锁定，学生只能查看，不能切换。</small></div><button onClick={() => go("casehub")}>查看当前案例 →</button></header><div><button className="selected" onClick={() => go("casehub")}><span>教师指定案例</span><strong>{ctx.activeCase.title}</strong><small>{ctx.activeCase.project}</small><i>查看材料</i></button></div></section>}
+
+    <section className="home-summary-grid">
+      <HomeResourceSummary go={go} />
+      <article className="home-summary-card home-route-summary">
+        <header><div><span>任务进度路线</span><h2>当前阶段：{ctx?.progress.stageProgress?.currentStageName ?? "责任与程序"}（{ctx?.progress.stageProgress?.currentStage ?? 0}/{ctx?.progress.stageProgress?.total ?? 4}）</h2></div><button onClick={() => go("path")}>完整路线 →</button></header>
+        <div className="home-stage-track" aria-label={`已完成 ${ctx?.progress.stageProgress?.completed ?? 0} 关`}><i style={{ width: `${Math.round((ctx?.progress.stageProgress?.completed ?? 0) / (ctx?.progress.stageProgress?.total ?? 4) * 100)}%` }} /></div>
+        <p>已完成 {ctx?.progress.stageProgress?.completed ?? 0} 关 · 共 {ctx?.progress.stageProgress?.total ?? 4} 关 · 当前活动 {ctx?.progress.stageProgress?.currentActivity ?? 0}/{ctx?.progress.stageProgress?.totalActivities ?? 4}</p>
+        <footer><small>学习活动完成度 {ctx?.progress.activityCompletion.percent ?? 0}%</small><button className="secondary-button" onClick={() => go("path")}>继续当前节点</button></footer>
+      </article>
+      <article className="home-summary-card home-growth-summary">
+        <header><div><span>成长画像</span><h2>能力达成 {ctx?.progress.capabilityMastery.achieved ?? 0}/{ctx?.progress.capabilityMastery.total ?? 8} 项</h2></div><button onClick={() => go("profile")}>查看画像 →</button></header>
+        <p>能力状态来自诊断作答、岗位成果和教师评价；AI 只提供帮助，不参与能力评分。</p>
+        <div className="growth-evidence-tags"><span>事实核验</span><span>条款适用</span><span>证据推理</span></div>
+        <footer><small>完成当前节点后自动更新</small><button className="secondary-button" onClick={() => go("profile")}>核验学习证据</button></footer>
+      </article>
+    </section>
+  </div>;
+}

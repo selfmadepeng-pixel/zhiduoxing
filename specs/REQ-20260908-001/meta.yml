@@ -1,0 +1,8 @@
+id: REQ-20260908-001
+title: 教师端完整案例发布向导
+status: implemented
+version: 1
+created_at: "2026-09-08T00:00:00+08:00"
+updated_at: "2026-09-08T15:30:00+08:00"
+source: inbox/REQ-20260908-001.md
+repository_root: .

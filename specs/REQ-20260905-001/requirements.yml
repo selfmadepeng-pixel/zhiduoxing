@@ -1,0 +1,292 @@
+requirements:
+  - id: REQ-001
+    title: 三端导航与页面层次
+    type: functional
+    priority: must
+    status: confirmed
+    description: 师生使用顶部导航，管理员使用侧边导航；学生两主入口、教师三主入口。
+    source:
+      - inbox/REQ-20260905-001.md
+    acceptance_criteria:
+      - "学生可从当前学习进入四关、材料及 AI，并返回原位置。"
+      - "教师顶栏三个空间与管理员侧栏三个管理入口可访问；390/768/1440 宽度主要操作可见。"
+    affected_areas:
+      - app/navigation.ts
+      - app/page.tsx
+    dependencies: []
+    open_questions: []
+    evidence:
+      - kind: assumption
+        source: specs/REQ-20260905-001/open-questions.md
+        note: 用户已批准完整 v1 并要求实施；批准依据见 decisions.md 的 DEC-005。
+      - kind: repository-fact
+        source: app/navigation.ts
+        note: 已检查的现有模块，存在不代表目标要求已实现。
+  - id: REQ-002
+    title: 独立班级与任课管理
+    type: functional
+    priority: must
+    status: confirmed
+    description: 班级独立于人员存在；任课权限及转班交接可审计。
+    source:
+      - inbox/REQ-20260905-001.md
+    acceptance_criteria:
+      - "空班创建后可绑定教师，再导入学生，不依赖已有学生生成班级。"
+      - "任课撤销后直接请求原班学生数据被拒绝；历史作者和归属保留。"
+      - "重复导入给出逐行结果；主责与协作权限按矩阵执行。"
+    affected_areas:
+      - server/admin-workspace.mjs
+      - server/teacher-class-scope.mjs
+    dependencies: []
+    open_questions: []
+    evidence:
+      - kind: assumption
+        source: specs/REQ-20260905-001/open-questions.md
+        note: 用户已批准完整 v1 并要求实施；批准依据见 decisions.md 的 DEC-005。
+      - kind: repository-fact
+        source: server/admin-workspace.mjs
+        note: 已检查的现有模块，存在不代表目标要求已实现。
+  - id: REQ-003
+    title: 统一班级轮次上下文
+    type: functional
+    priority: must
+    status: confirmed
+    description: 教师各页面共享稳定班级和轮次 ID，学生仅访问自身学习实例。
+    source:
+      - inbox/REQ-20260905-001.md
+    acceptance_criteria:
+      - "从 A 班切到 B 班进入审核、分析和发布时，均显示并请求 B 班目标轮次。"
+      - "延迟返回的 A 班请求不能覆盖 B 班内容；刷新恢复授权上下文。"
+      - "修改客户端轮次或学生编号不能访问其他人的证据。"
+    affected_areas:
+      - app/teacher-views/teaching-workbench.tsx
+      - app/teacher-views/work-order.tsx
+      - app/teacher-views/capability-center.tsx
+    dependencies: ["REQ-002"]
+    open_questions: []
+    evidence:
+      - kind: assumption
+        source: specs/REQ-20260905-001/open-questions.md
+        note: 用户已批准完整 v1 并要求实施；批准依据见 decisions.md 的 DEC-005。
+      - kind: repository-fact
+        source: app/teacher-views/teaching-workbench.tsx
+        note: 已检查的现有模块，存在不代表目标要求已实现。
+  - id: REQ-004
+    title: 发布快照与版本
+    type: data
+    priority: must
+    status: confirmed
+    description: 发布绑定案例版本、参与名单、素材和必做规则；修订显式留痕。
+    source:
+      - inbox/REQ-20260905-001.md
+    acceptance_criteria:
+      - "修改素材库后已发布轮次题目、量规和参考不改变。"
+      - "发布缺必需项返回清单；重复发布不重复创建学生任务。"
+      - "追加必做课后任务显示对象和完成状态影响并通知学生；已结束轮次不能静默追加。"
+    affected_areas:
+      - server/teaching-run-workspace.mjs
+      - db/migrations/006_teaching_runs.mjs
+    dependencies: ["REQ-003"]
+    open_questions: []
+    evidence:
+      - kind: assumption
+        source: specs/REQ-20260905-001/open-questions.md
+        note: 用户已批准完整 v1 并要求实施；批准依据见 decisions.md 的 DEC-005。
+      - kind: repository-fact
+        source: server/teaching-run-workspace.mjs
+        note: 已检查的现有模块，存在不代表目标要求已实现。
+  - id: REQ-005
+    title: 统一下一步与完成判定
+    type: functional
+    priority: must
+    status: confirmed
+    description: 审核、必做完成和能力达成分开；服务器返回统一下一步。
+    source:
+      - inbox/REQ-20260905-001.md
+    acceptance_criteria:
+      - "已审核但尚有必做课后练习时，不显示本轮完成且主按钮进入待做任务。"
+      - "推荐资源和 AI 使用次数不阻塞；必做项均满足才完成。"
+      - "零任务或加载失败不显示假 100%；进度变化在双端一致。"
+    affected_areas:
+      - server/session-context.mjs
+      - server/learning-run-closure-service.mjs
+      - app/student-views/overview.tsx
+    dependencies: ["REQ-004"]
+    open_questions: []
+    evidence:
+      - kind: assumption
+        source: specs/REQ-20260905-001/open-questions.md
+        note: 用户已批准完整 v1 并要求实施；批准依据见 decisions.md 的 DEC-005。
+      - kind: repository-fact
+        source: server/session-context.mjs
+        note: 已检查的现有模块，存在不代表目标要求已实现。
+  - id: REQ-006
+    title: 四关保存与指定修订
+    type: functional
+    priority: must
+    status: confirmed
+    description: 保持四关证据链；保存可恢复，退回不覆盖旧提交。
+    source:
+      - inbox/REQ-20260905-001.md
+    acceptance_criteria:
+      - "保存成功刷新后恢复；失败保留输入和重试入口，离开前提示。"
+      - "教师退回计算部分后可修订，提交生成新版本且旧版可查。"
+      - "前序修改使相关后续核对失效，重新核对通过才可提交。"
+    affected_areas:
+      - app/student-views/learning-path.tsx
+      - server/work-order-workspace.mjs
+    dependencies: ["REQ-004"]
+    open_questions: []
+    evidence:
+      - kind: assumption
+        source: specs/REQ-20260905-001/open-questions.md
+        note: 用户已批准完整 v1 并要求实施；批准依据见 decisions.md 的 DEC-005。
+      - kind: repository-fact
+        source: app/student-views/learning-path.tsx
+        note: 已检查的现有模块，存在不代表目标要求已实现。
+  - id: REQ-007
+    title: 迟交与补交窗口
+    type: functional
+    priority: must
+    status: confirmed
+    description: 截止标记迟交；已结束轮次由主责教师明确重开补交通道。
+    source:
+      - inbox/REQ-20260905-001.md
+    acceptance_criteria:
+      - "到期未结束轮次允许提交并记录迟交。"
+      - "已归档轮次默认拒绝写入；授权窗口内仅指定学生可补交。"
+      - "结束后补交记录仍归原轮次，当前轮次保持不变。"
+    affected_areas:
+      - server/teaching-run-workspace.mjs
+      - server/work-order-workspace.mjs
+    dependencies: ["REQ-006"]
+    open_questions: []
+    evidence:
+      - kind: assumption
+        source: specs/REQ-20260905-001/open-questions.md
+        note: 用户已批准完整 v1 并要求实施；批准依据见 decisions.md 的 DEC-005。
+      - kind: repository-fact
+        source: server/teaching-run-workspace.mjs
+        note: 已检查的现有模块，存在不代表目标要求已实现。
+  - id: REQ-008
+    title: 正式评价与案例参考
+    type: functional
+    priority: must
+    status: confirmed
+    description: 评价草稿不可见；正式发布和修订有作者版本，参考绑定案例。
+    source:
+      - inbox/REQ-20260905-001.md
+    acceptance_criteria:
+      - "教师保存草稿时学生 API 和页面都不返回该草稿。"
+      - "发布后学生看到对应提交版本评价，AI 建议未经确认不会发布。"
+      - "切到不同案例不会出现旧案例固定 9 天/3600 元参考；缺参考显示空态。"
+      - "双教师并发修改同一版本提示冲突而非覆盖。"
+    affected_areas:
+      - app/teacher-views/work-order.tsx
+      - server/work-order-workspace.mjs
+    dependencies: ["REQ-003","REQ-006"]
+    open_questions: []
+    evidence:
+      - kind: assumption
+        source: specs/REQ-20260905-001/open-questions.md
+        note: 用户已批准完整 v1 并要求实施；批准依据见 decisions.md 的 DEC-005。
+      - kind: repository-fact
+        source: app/teacher-views/work-order.tsx
+        note: 已检查的现有模块，存在不代表目标要求已实现。
+  - id: REQ-009
+    title: 课后与资源补强闭环
+    type: functional
+    priority: must
+    status: confirmed
+    description: 复用当前推荐链路，教师从本轮工作台布置与确认。
+    source:
+      - inbox/REQ-20260905-001.md
+    acceptance_criteria:
+      - "课后练习发布后对应学生收到任务且下一步可达；未发布不阻塞。"
+      - "薄弱点推荐待教师确认，确认后进入本人补强，必做属性可见。"
+      - "只打开资源不算完成；满足指定证据/审核要求才更新完成。"
+    affected_areas:
+      - server/resource-recommendation-service.mjs
+      - server/diagnostic-workspace.mjs
+      - app/teacher-views/resource-center.tsx
+    dependencies: ["REQ-004","REQ-005"]
+    open_questions: []
+    evidence:
+      - kind: assumption
+        source: specs/REQ-20260905-001/open-questions.md
+        note: 用户已批准完整 v1 并要求实施；批准依据见 decisions.md 的 DEC-005。
+      - kind: repository-fact
+        source: server/resource-recommendation-service.mjs
+        note: 已检查的现有模块，存在不代表目标要求已实现。
+  - id: REQ-010
+    title: 结转结束与历史记录
+    type: functional
+    priority: must
+    status: confirmed
+    description: 个别学生有明确安排后允许全班结束，结转不伪装为完成。
+    source:
+      - inbox/REQ-20260905-001.md
+    acceptance_criteria:
+      - "未完成且无结转安排时结束失败并列出人员和缺项。"
+      - "记录理由、负责人及补交安排后可结束；该学生保留未完成标记。"
+      - "新轮次开始后历史待补交仍可见；教师和学生可追溯旧轮次证据。"
+    affected_areas:
+      - server/teaching-run-workspace.mjs
+      - server/session-context.mjs
+    dependencies: ["REQ-005","REQ-007"]
+    open_questions: []
+    evidence:
+      - kind: assumption
+        source: specs/REQ-20260905-001/open-questions.md
+        note: 用户已批准完整 v1 并要求实施；批准依据见 decisions.md 的 DEC-005。
+      - kind: repository-fact
+        source: server/teaching-run-workspace.mjs
+        note: 已检查的现有模块，存在不代表目标要求已实现。
+  - id: REQ-011
+    title: AI 辅助与失败反馈
+    type: non-functional
+    priority: must
+    status: confirmed
+    description: AI 草稿、建议和来源可识别；核心学习不依赖模型可用。
+    source:
+      - inbox/REQ-20260905-001.md
+    acceptance_criteria:
+      - "模型不可用时练习提交仍可靠保存，可显示标注来源的规则小结。"
+      - "AI 建议不能自动发布评价或改变班级生命周期。"
+      - "保存或发布失败给出原因和重试入口，不显示成功或泄露密钥。"
+    affected_areas:
+      - server/ai-learning-summary.mjs
+      - server/ai-grading-service.mjs
+    dependencies: []
+    open_questions: []
+    evidence:
+      - kind: assumption
+        source: specs/REQ-20260905-001/open-questions.md
+        note: 用户已批准完整 v1 并要求实施；批准依据见 decisions.md 的 DEC-005。
+      - kind: repository-fact
+        source: server/ai-learning-summary.mjs
+        note: 已检查的现有模块，存在不代表目标要求已实现。
+  - id: REQ-012
+    title: 安全迁移与独立验证
+    type: constraint
+    priority: must
+    status: confirmed
+    description: 保留现有数据与未提交改动；复用栈；测试隔离，迁移先演练。
+    source:
+      - inbox/REQ-20260905-001.md
+    acceptance_criteria:
+      - "只读报告列出无法关联的历史证据；不强行关联或删除。"
+      - "新迁移在副本上验证，旧轮次不因新规则自动撤销历史结果。"
+      - "验收使用独立账号和轮次，所有 must 有对应结果及验证缺口；不修改真实学生提交。"
+    affected_areas:
+      - db/migrations/index.mjs
+      - tests/learning-run-closure.test.mjs
+    dependencies: []
+    open_questions: []
+    evidence:
+      - kind: assumption
+        source: specs/REQ-20260905-001/open-questions.md
+        note: 用户已批准完整 v1 并要求实施；批准依据见 decisions.md 的 DEC-005。
+      - kind: repository-fact
+        source: db/migrations/index.mjs
+        note: 已检查的现有模块，存在不代表目标要求已实现。

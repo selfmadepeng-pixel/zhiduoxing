@@ -1,0 +1,73 @@
+traceability:
+  - requirement: REQ-001
+    modules: []
+    api: []
+    data: []
+    tests: []
+    implementation_status: not-started
+  - requirement: REQ-002
+    modules: []
+    api: []
+    data: []
+    tests: []
+    implementation_status: not-started
+  - requirement: REQ-003
+    modules: [app/teacher-context.tsx, server/teacher-class-scope.mjs]
+    api: []
+    data: []
+    tests: []
+    implementation_status: in-progress
+  - requirement: REQ-004
+    modules: []
+    api: []
+    data: []
+    tests: []
+    implementation_status: not-started
+  - requirement: REQ-005
+    modules: []
+    api: []
+    data: []
+    tests: []
+    implementation_status: not-started
+  - requirement: REQ-006
+    modules: []
+    api: []
+    data: []
+    tests: []
+    implementation_status: not-started
+  - requirement: REQ-007
+    modules: []
+    api: []
+    data: []
+    tests: []
+    implementation_status: not-started
+  - requirement: REQ-008
+    modules: []
+    api: []
+    data: []
+    tests: []
+    implementation_status: not-started
+  - requirement: REQ-009
+    modules: []
+    api: []
+    data: []
+    tests: []
+    implementation_status: not-started
+  - requirement: REQ-010
+    modules: []
+    api: []
+    data: []
+    tests: []
+    implementation_status: not-started
+  - requirement: REQ-011
+    modules: []
+    api: []
+    data: []
+    tests: []
+    implementation_status: not-started
+  - requirement: REQ-012
+    modules: []
+    api: []
+    data: []
+    tests: []
+    implementation_status: not-started

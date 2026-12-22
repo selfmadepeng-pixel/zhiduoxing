@@ -1,0 +1,295 @@
+requirements:
+  - id: REQ-001
+    title: 统一学习实例、教学节点、成果闸门与学习证据模型
+    type: data
+    priority: must
+    status: proposed
+    description: 以学习实例为隔离边界，把课前、课中、课后行为统一映射为有来源、有版本、可审计的学习证据，并区分八个教学节点与四个成果闸门。
+    source:
+      - inbox/REQ-20260901-001.md
+    acceptance_criteria:
+      - Given 任一诊断、资源学习、工单提交、练习、AI 对话或教师评价事件，when 后端保存，then 记录学生学习实例、案例版本、节点、证据类型、来源记录、发生时间和幂等标识。
+      - Given 同一请求因重试重复到达，when 后端处理，then 不重复增加进度、能力分或徽章。
+      - Given 教师或学生查看一项能力，when 展开证据来源，then 可追溯到原始作答、成果版本或教师审核记录。
+    affected_areas:
+      - db
+      - server/capability-score-service.mjs
+      - server/session-context.mjs
+      - domain/work-order-policy.mjs
+    dependencies: []
+    open_questions:
+      - 八个教学节点是否作为四个成果闸门的子节点？
+    evidence:
+      - kind: user-fact
+        source: inbox/REQ-20260901-001.md
+        note: 用户要求全过程数据可回溯，闭环依据是符合标准的学习证据。
+      - kind: repository-fact
+        source: server/capability-score-service.mjs
+        note: 当前能力重算聚合多类来源，但来源记录没有统一事件契约。
+  - id: REQ-002
+    title: 完成智唤醒的审核发布事务
+    type: functional
+    priority: must
+    status: partial
+    description: AI 生成案例和岗位任务初稿，教师完成事实、岗位、难度和价值导向审核后，按班级、层级或指定学生发布并记录接单、热身和徽章行为。
+    source:
+      - inbox/REQ-20260901-001.md
+    acceptance_criteria:
+      - Given AI 生成案例初稿，when 保存，then 状态为待审核且学生不可见。
+      - Given 教师完成审核并选择发布范围，when 发布，then 仅目标学生获得对应案例版本和岗位任务快照。
+      - Given 学生接单或完成情境热身，when 提交，then 行为被保存并可在教师端按发布范围汇总。
+    affected_areas:
+      - server/case-workspace.mjs
+      - server/teaching-run-workspace.mjs
+      - app/teacher-views
+      - app/student-views/awakening.tsx
+    dependencies:
+      - REQ-001
+    open_questions: []
+    evidence:
+      - kind: repository-fact
+        source: server/case-workspace.mjs
+        note: 已有 AI 初稿、待审、教师审核、发布和审计日志。
+      - kind: user-fact
+        source: inbox/REQ-20260901-001.md
+        note: 发布范围、热身行为和任务徽章需进入完整发布闭环。
+  - id: REQ-003
+    title: 将智诊断统一为六至八题并支持教师复核分层
+    type: functional
+    priority: must
+    status: proposed
+    description: 每个核心知识点用概念题和迁移题确定学习起点，后端按知识点、题型和错因形成动态层级，教师可修正并记录原因。
+    source:
+      - inbox/REQ-20260901-001.md
+    acceptance_criteria:
+      - Given 教师组诊断卷，when 保存或发布，then 总题量为 6—8 题且核心知识点同时包含概念题和迁移题。
+      - Given 学生提交诊断，when 判分完成，then 保存逐题答案、正确答案、知识点、题型、错因和得分，并生成基础补强、巩固提升或高阶迁移层级。
+      - Given 教师查看原始作答，when 修改系统层级，then 必须填写原因并记录修改前后值、操作者和时间。
+    affected_areas:
+      - server/diagnostic-workspace.mjs
+      - app/teacher-views
+      - app/student-views/diagnosis.tsx
+      - tests/student-diagnosis-length.test.mjs
+    dependencies:
+      - REQ-001
+    open_questions:
+      - 6—8 题是否替换当前已经确认的 3—5 题规则？
+    evidence:
+      - kind: repository-fact
+        source: server/diagnostic-workspace.mjs
+        note: 当前逐题判分、错因、分层与能力重算已具备，但卷长限制为 3—5 题。
+  - id: REQ-004
+    title: 保持智伴学为可追溯的思维教练
+    type: functional
+    priority: must
+    status: partial
+    description: AI 根据当前案例、岗位、任务、诊断和节点进行苏格拉底式支持，不代写成果；对话可供教师分析但不因使用次数直接提高能力分。
+    source:
+      - inbox/REQ-20260901-001.md
+    acceptance_criteria:
+      - Given 学生进入任一节点并打开 AI，when 请求帮助，then 上下文只包含当前学习实例的案例快照、角色、诊断、节点和授权草稿。
+      - Given 学生请求完整可提交答案，when AI 回答，then 采用追问、证据提示、反例或检查步骤，不直接生成最终成果。
+      - Given 系统保存对话，when 教师查看分析，then 可见轮次、主题、知识点和可解释的思维质量线索，且对话次数不直接计入能力得分。
+    affected_areas:
+      - server/ai-tutor.mjs
+      - server/tutor-workspace.mjs
+      - app/student-views/tutor.tsx
+    dependencies:
+      - REQ-001
+    open_questions:
+      - “思维质量”只保存可解释标签，还是保存数值评分？
+    evidence:
+      - kind: repository-fact
+        source: server/ai-tutor.mjs
+        note: 已有案例隔离和苏格拉底式约束。
+      - kind: repository-fact
+        source: server/tutor-workspace.mjs
+        note: 当前稳定保存对话和主题，但没有完整模型调用追溯。
+  - id: REQ-005
+    title: 用八个教学节点承载智引领并保留四个成果闸门
+    type: functional
+    priority: must
+    status: proposed
+    description: 以八个岗位工作节点展示过程，以四个成果闸门完成聚合校验；诊断只影响支架，不降低最终成果标准。
+    source:
+      - inbox/REQ-20260901-001.md
+    acceptance_criteria:
+      - Given 学生进入课中路线，when 查看进度，then 可识别八个教学节点及其所属的四个成果闸门。
+      - Given 不同诊断层级学生进入同一节点，when 加载支架，then 分别获得操作清单、证据链模板或反方质询等不同支持，但提交标准一致。
+      - Given 学生提交一个节点，when 后端验证必填、计算和证据完整性，then 保存证据并只在验证通过后更新节点和闸门进度。
+    affected_areas:
+      - domain/work-order-policy.mjs
+      - server/work-order-workspace.mjs
+      - app/student-views/learning-path.tsx
+    dependencies:
+      - REQ-001
+      - REQ-003
+    open_questions:
+      - 八节点名称是否固定为本方案中的工程索赔流程，还是由案例模板配置？
+    evidence:
+      - kind: repository-fact
+        source: domain/work-order-policy.mjs
+        note: 当前正式进度模型为四个成果关卡。
+  - id: REQ-006
+    title: 建立事件驱动的智督促与教师干预台
+    type: functional
+    priority: must
+    status: proposed
+    description: 汇总学生提交、答题、资源和对话事件，计算节点到达、停留、连续错误、成果缺失和能力缺口，并允许教师采取可审计干预。
+    source:
+      - inbox/REQ-20260901-001.md
+    acceptance_criteria:
+      - Given 学生完成节点或资源，when 事件落库，then 学生端和教师端在刷新周期内显示一致的当前节点、完成率和更新时间。
+      - Given 学生停留超时、连续答错或缺少关键成果，when 规则触发，then 预警包含原因、证据来源、严重度和建议动作。
+      - Given 教师处理预警，when 推送支架、指定资源、调整层级或创建补救，then 操作、原因、对象和结果进入审计记录。
+    affected_areas:
+      - server/teacher-workspace.mjs
+      - app/teacher-views/classroom.tsx
+      - app/hooks.ts
+    dependencies:
+      - REQ-001
+      - REQ-005
+    open_questions: []
+    evidence:
+      - kind: repository-fact
+        source: app/teacher-views/classroom.tsx
+        note: 已有学生矩阵、当前关卡和风险展示，但干预动作不完整。
+  - id: REQ-007
+    title: 将错题本、同源重练和资源包统一为智帮扶入口
+    type: functional
+    priority: must
+    status: proposed
+    description: 学生从错题查看原始证据和错因，进入真实同源题重新作答；资源推荐只保留一条候选、教师确认、正式推送路径。
+    source:
+      - inbox/REQ-20260901-001.md
+    acceptance_criteria:
+      - Given 学生答错诊断题、课堂题或课后题，when 错题记录生成，then 错题本展示本人答案、正确答案、解析、知识点、错因、能力节点和推荐方式。
+      - Given 学生点击同源重练，when 提交答案，then 后端重新判分并新增证据，不因点击进入而标记完成。
+      - Given 系统识别资源候选，when 教师尚未确认，then 学生端不可见；教师确认后只生成一次正式推送。
+      - Given 学生完成资源学习和巩固练习，when 达到阈值，then 资源包完成并产生能力证据。
+    affected_areas:
+      - server/wrong-question-workspace.mjs
+      - server/resource-recommendation-service.mjs
+      - server/diagnostic-workspace.mjs
+      - app/student-views/wrong-book.tsx
+      - app/student-views/resources.tsx
+    dependencies:
+      - REQ-001
+      - REQ-003
+    open_questions:
+      - 课后统一练习与个人错题本是否保留为两个独立入口？
+    evidence:
+      - kind: repository-fact
+        source: server/resource-recommendation-service.mjs
+        note: 已有待教师确认的推荐服务。
+      - kind: repository-fact
+        source: server/diagnostic-workspace.mjs
+        note: 当前还存在诊断后直接分配资源的并行路径。
+  - id: REQ-008
+    title: 恢复教师补救任务、再次取证与再评价
+    type: functional
+    priority: must
+    status: proposed
+    description: 未达目标线的能力可由教师创建具体补救任务，学生重新提交证据，教师或规则复核后追加能力快照并保留原始结果。
+    source:
+      - inbox/REQ-20260901-001.md
+    acceptance_criteria:
+      - Given 学生能力低于目标线，when 教师查看差距，then 可看到证据来源并创建绑定能力节点、完成标准和截止时间的补救任务。
+      - Given 学生提交补救成果，when 后端验证，then 保留原始证据并新增补救证据版本，不覆盖初次结果。
+      - Given 补救证据被审核，when 重新计算能力，then 生成新的能力快照并展示变化原因。
+      - Given 学习实例已经完成首次教师审核，when 开始补救，then 系统进入新的取证周期而不是篡改首次闭环结果。
+    affected_areas:
+      - server/index.mjs
+      - server/capability-workspace.mjs
+      - server/learning-run-closure-service.mjs
+      - app/teacher-views/capability-center.tsx
+      - tests/teaching-run-lifecycle.test.mjs
+      - tests/learning-run-closure.test.mjs
+    dependencies:
+      - REQ-001
+      - REQ-007
+    open_questions:
+      - 首次教师审核后是否结束本轮，并把补救作为追加取证周期？
+    evidence:
+      - kind: repository-fact
+        source: server/index.mjs
+        note: 当前补救创建、提交和再次审核接口返回 410，明确停用。
+      - kind: repository-fact
+        source: tests/learning-run-closure.test.mjs
+        note: 当前测试把教师成果审核定义为唯一闭环门槛。
+  - id: REQ-009
+    title: 生成可解释且面向学生的智画像
+    type: functional
+    priority: must
+    status: proposed
+    description: 画像用当前分数、目标线、证据来源、阶段变化、补救记录、下一步和徽章解释成长；教师端同时呈现班级均值、达标、错因和差距。
+    source:
+      - inbox/REQ-20260901-001.md
+    acceptance_criteria:
+      - Given 学生查看任一能力，when 展开详情，then 可见当前分数、目标线、来源证据、最近变化及变化原因。
+      - Given 学生完成补救或新任务，when 能力重算，then 画像展示相较上一快照的增减和新增证据，不用页面访问次数代替能力证据。
+      - Given 学生获得符合规则的徽章，when 查看画像，then 可见获得时间、规则和对应真实学习行为。
+      - Given 教师查看班级画像，when 选择能力节点，then 可见均值、达标人数、高频错因、主要差距和可调整的下一轮教学要素。
+    affected_areas:
+      - server/capability-workspace.mjs
+      - app/student-views/profile.tsx
+      - app/teacher-views/capability-center.tsx
+    dependencies:
+      - REQ-001
+      - REQ-008
+    open_questions:
+      - 学生画像使用雷达图还是保持现有能力卡与成长轨迹？
+    evidence:
+      - kind: repository-fact
+        source: server/capability-workspace.mjs
+        note: 已有能力得分、证据明细和历史快照基础，但未计算阶段差值和徽章。
+  - id: REQ-010
+    title: 建立 AI 调用与教师审核的统一治理
+    type: non-functional
+    priority: must
+    status: proposed
+    description: 案例、题目、辅助批改和伴学的每次 AI 调用保存输入范围、模型与提示词版本、输出状态、审核结论和失败降级，不让 AI 直接作最终教学决策。
+    source:
+      - inbox/REQ-20260901-001.md
+    acceptance_criteria:
+      - Given AI 生成案例、题目或批改建议，when 输出保存，then 默认进入待教师审核且记录模型、提示词版本、案例版本和生成时间。
+      - Given AI 服务超时、输出格式错误或内容审查失败，when 后端处理，then 返回可识别的降级状态且不发布不完整结果。
+      - Given 教师审核 AI 结果，when 批准、修改或驳回，then 审核意见与最终版本可追溯。
+    affected_areas:
+      - server/ai-client.mjs
+      - server/ai-question-generator.mjs
+      - server/ai-grading-service.mjs
+      - server/ai-tutor.mjs
+      - server/case-workspace.mjs
+    dependencies:
+      - REQ-001
+    open_questions: []
+    evidence:
+      - kind: user-fact
+        source: inbox/REQ-20260901-001.md
+        note: 用户要求 AI 生成、教师审核；AI 建议、教师决策。
+  - id: REQ-011
+    title: 保证全过程权限、审计、时效与可验证性
+    type: non-functional
+    priority: must
+    status: proposed
+    description: 学习实例严格隔离，关键写入幂等，进度显示更新时间，教师操作可审计，核心闭环由自动化合同测试与端到端流程验证。
+    source:
+      - inbox/REQ-20260901-001.md
+    acceptance_criteria:
+      - Given 不同班级、学生或案例版本，when 访问学习数据，then 只能读取授权范围内的学习实例和证据。
+      - Given 教师端显示班级进度，when 数据超过约定刷新时限，then 明确显示最后更新时间而不是继续呈现为实时结果。
+      - Given 运行课前到补救再评价的验收场景，when 自动化测试结束，then 覆盖 AI 待审、诊断、节点解锁、预警、错题重练、补救复核和画像变化。
+    affected_areas:
+      - server
+      - app
+      - db
+      - tests
+    dependencies:
+      - REQ-001
+    open_questions:
+      - 教师端“实时”的产品承诺是 5 秒内、30 秒内，还是手动刷新可见？
+    evidence:
+      - kind: repository-fact
+        source: app/hooks.ts
+        note: 当前主要使用轮询与页面事件刷新数据。

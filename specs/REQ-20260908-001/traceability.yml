@@ -1,0 +1,43 @@
+traceability:
+  - requirement: REQ-001
+    modules: [app/teacher-views/teaching-runs.tsx, app/teacher-views/teaching-package-builder.tsx, app/teacher-views/teaching-workbench.tsx]
+    api: []
+    data: []
+    tests: [tests/teaching-run-lifecycle.test.mjs]
+    implementation_status: verified
+  - requirement: REQ-002
+    modules: [server/diagnostic-workspace.mjs, server/teaching-run-workspace.mjs]
+    api: [/api/teacher/diagnostics/publish, /api/teacher/postclass/publish]
+    data: [teaching_run_papers]
+    tests: [tests/teaching-run-paper-configuration.test.mjs, tests/teaching-run-lifecycle.test.mjs]
+    implementation_status: verified
+  - requirement: REQ-003
+    modules: [server/teacher-workspace.mjs, app/teacher-views/teaching-package-builder.tsx]
+    api: [/api/teacher/resource-rules]
+    data: [teaching_run_resource_rules]
+    tests: [tests/teaching-run-lifecycle.test.mjs, tests/resource-auto-routing.test.mjs]
+    implementation_status: verified
+  - requirement: REQ-004
+    modules: [server/teaching-run-workspace.mjs, domain/work-order-policy.mjs]
+    api: []
+    data: [learning_activity_template_versions]
+    tests: [tests/teaching-run-lifecycle.test.mjs, tests/task-stage-navigation.test.mjs]
+    implementation_status: verified
+  - requirement: REQ-005
+    modules: [server/briefing-workspace.mjs, app/teacher-views/teaching-package-builder.tsx]
+    api: [/api/teacher/teaching-runs/:id/briefing, /api/teacher/teaching-runs/:id/briefing/approve, /api/teacher/teaching-runs/:id/briefing/approve-text]
+    data: [teaching_run_briefings]
+    tests: [tests/briefing-workspace.test.mjs]
+    implementation_status: verified
+  - requirement: REQ-006
+    modules: [server/teaching-run-workspace.mjs, server/index.mjs]
+    api: [/api/teacher/teaching-runs/:id/actions/:action]
+    data: [student_learning_runs, diagnostic_assignments]
+    tests: [tests/teaching-run-lifecycle.test.mjs, tests/teaching-run-paper-configuration.test.mjs]
+    implementation_status: verified
+  - requirement: REQ-007
+    modules: [server/diagnostic-workspace.mjs, app/student-views/wrong-book.tsx]
+    api: [/api/student/postclass-exercise]
+    data: [student_work_order_submissions, diagnostic_assignments]
+    tests: [tests/postclass-exercise-flow.test.mjs, tests/student-postclass-simplification.test.mjs]
+    implementation_status: verified

@@ -1,0 +1,125 @@
+ M .coze
+ M .cozeproj/scripts/deploy_build.sh
+ M .env.example
+ M COZE_DEPLOY.md
+ M Dockerfile
+ M app/components/app-header.tsx
+ M app/components/import-students.tsx
+ M app/components/login-screen.tsx
+ M app/components/settings-panel.tsx
+ M app/globals.css
+ M app/hooks.ts
+ M app/navigation.ts
+ M app/page.tsx
+ M app/student-views/awakening.tsx
+ M app/student-views/case-hub.tsx
+ M app/student-views/diagnosis.tsx
+ M app/student-views/learning-path.tsx
+ M app/student-views/overview.tsx
+ M app/student-views/profile.tsx
+ M app/student-views/resources.tsx
+ M app/student-views/tutor.tsx
+ M app/student-views/wrong-book.tsx
+ M app/task-stage-workspaces.mjs
+ M app/teacher-views/capability-center.tsx
+ M app/teacher-views/classroom.tsx
+ M app/teacher-views/diagnostics.tsx
+ M app/teacher-views/question-bank.tsx
+ M app/teacher-views/resource-center.tsx
+ M app/teacher-views/teacher-cases.tsx
+ M app/teacher-views/utility.tsx
+ M app/teacher-views/work-order.tsx
+ M app/types.ts
+ M db/migrations/index.mjs
+ M domain/work-order-policy.mjs
+ M package.json
+ M pnpm-workspace.yaml
+ M scripts/package-coze.ps1
+ M server/ai-question-generator.mjs
+ M server/ai-tutor.mjs
+ M server/capability-score-service.mjs
+ M server/capability-workspace.mjs
+ M server/case-workspace.mjs
+ M server/diagnostic-workspace.mjs
+ M server/index.mjs
+ M server/resource-effect-service.mjs
+ M server/resource-learning-service.mjs
+ M server/resource-recommendation-service.mjs
+ M server/resource-workspace.mjs
+ M server/session-context.mjs
+ M server/student-import-service.mjs
+ M server/teacher-workspace.mjs
+ M server/tutor-workspace.mjs
+ M server/work-order-workspace.mjs
+ M server/wrong-question-workspace.mjs
+ M tests/business-consistency.test.mjs
+ M tests/capability-score-ownership.test.mjs
+ M tests/closure-status.test.mjs
+ M tests/diagnostic-calculation.test.mjs
+ M tests/postgres-cross-module.integration.test.mjs
+ M tests/rendered-html.test.mjs
+ M tests/resource-capability-closure.test.mjs
+ M tests/schema-baseline.test.mjs
+ M tests/schema-startup-boundary.test.mjs
+ M tests/session-context-work-order-progress.test.mjs
+ M tests/student-import-service.test.mjs
+ M tests/task-stage-navigation.test.mjs
+ M tests/teacher-progress-consistency.test.mjs
+ M tests/work-order-source-alignment.test.mjs
+?? app/admin/
+?? app/teacher-views/content-center.tsx
+?? app/teacher-views/postclass-exercises.tsx
+?? app/teacher-views/teaching-runs.tsx
+?? app/teacher-views/teaching-workbench.tsx
+?? artifacts/
+?? db/migrations/004_005_applied_compatibility.mjs
+?? db/migrations/004_curriculum_catalog.mjs
+?? db/migrations/005_work_order_templates_and_case_versions.mjs
+?? db/migrations/006_teaching_runs.mjs
+?? db/migrations/007_learning_run_links.mjs
+?? db/migrations/008_run_scoped_work_orders.mjs
+?? db/migrations/009_run_scoped_learning_evidence.mjs
+?? db/migrations/010_run_scoped_capability_scores.mjs
+?? db/migrations/011_p1_learning_content.mjs
+?? db/migrations/012_case_switch_continuity.mjs
+?? db/migrations/013_tutor_question_topics.mjs
+?? db/migrations/014_teaching_run_briefings.mjs
+?? db/migrations/015_question_usage_and_types.mjs
+?? db/migrations/016_teaching_run_resource_rules.mjs
+?? db/migrations/017_postclass_exercise_papers.mjs
+?? db/migrations/018_postclass_learning_summary.mjs
+?? docker-compose.local-db.yml
+?? inbox/
+?? output/
+?? public/audio/
+?? public/claim-command-hero-v1.png
+?? public/claim-mission-hero-v2.png
+?? server/admin-auth.mjs
+?? server/admin-workspace.mjs
+?? server/ai-grading-service.mjs
+?? server/ai-learning-summary.mjs
+?? server/briefing-workspace.mjs
+?? server/learning-run-closure-service.mjs
+?? server/teacher-class-scope.mjs
+?? server/teaching-run-workspace.mjs
+?? specs/
+?? tests/admin-student-management.test.mjs
+?? tests/admin-teacher-class-assignment.test.mjs
+?? tests/ai-grading-and-export.test.mjs
+?? tests/briefing-workspace.test.mjs
+?? tests/current-learning-run-authority.test.mjs
+?? tests/learning-run-closure.test.mjs
+?? tests/postclass-exercise-flow.test.mjs
+?? tests/postclass-learning-summary.test.mjs
+?? tests/postclass-support-recommendation.test.mjs
+?? tests/resource-auto-routing.test.mjs
+?? tests/student-ai-assistant.test.mjs
+?? tests/student-diagnosis-length.test.mjs
+?? tests/student-entry-flow.test.mjs
+?? tests/student-postclass-simplification.test.mjs
+?? tests/student-profile-contract.test.mjs
+?? tests/teacher-class-scope.test.mjs
+?? tests/teacher-run-scope.test.mjs
+?? tests/teaching-run-lifecycle.test.mjs
+?? tests/wrong-practice-closure.test.mjs
+?? tsconfig.tsbuildinfo

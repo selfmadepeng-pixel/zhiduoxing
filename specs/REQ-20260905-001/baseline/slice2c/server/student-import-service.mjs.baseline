@@ -1,0 +1,91 @@
+import crypto from "node:crypto";
+
+export class StudentImportError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+function normalizeStudent(row, defaultClassName, sourceIndex) {
+  const studentNo = String(row?.studentNo ?? row?.学号 ?? "").trim();
+  const name = String(row?.name ?? row?.姓名 ?? "").trim();
+  const className = String(row?.className ?? row?.班级 ?? "").trim() || defaultClassName;
+  return { studentNo, name, className, sourceIndex };
+}
+
+export function createStudentImportService(pool, options = {}) {
+  const hashPassword = options.hashPassword;
+  const randomSalt = options.randomSalt || (() => crypto.randomBytes(16).toString("hex"));
+  if (typeof hashPassword !== "function") throw new TypeError("hashPassword is required");
+
+  async function importStudentRows(actor, rows, unrestricted = false) {
+    if (!Array.isArray(rows) || rows.length === 0) throw new StudentImportError(400, "没有可导入的学生数据");
+    if (rows.length > 500) throw new StudentImportError(400, "单次最多导入 500 名学生");
+
+    const defaultClassName = unrestricted ? "" : String(actor?.class_name || "").trim();
+    const allowedClasses = unrestricted ? null : new Set([...(Array.isArray(actor?.managed_classes) ? actor.managed_classes : []), actor?.class_name].map(value => String(value || "").trim()).filter(Boolean));
+    const seen = new Set();
+    const candidates = [];
+    const skipped = [];
+    for (const [sourceIndex, raw] of rows.entries()) {
+      const item = normalizeStudent(raw, defaultClassName, sourceIndex);
+      if (!/^[A-Za-z0-9_-]{4,30}$/.test(item.studentNo) || item.name.length < 1 || item.name.length > 50 || item.className.length < 1 || item.className.length > 80) {
+        skipped.push({ ...item, reason: "学号、姓名或班级格式无效" });
+      } else if (allowedClasses && !allowedClasses.has(item.className)) {
+        skipped.push({ ...item, reason: "无权导入该班级" });
+      } else if (seen.has(item.studentNo)) {
+        skipped.push({ ...item, reason: "文件内学号重复" });
+      } else {
+        seen.add(item.studentNo);
+        candidates.push(item);
+      }
+    }
+
+    const inserted = [];
+    if (candidates.length) {
+      const connection = await pool.getConnection();
+      try {
+        await connection.beginTransaction();
+        for (const item of candidates) {
+          const [existing] = await connection.execute("SELECT id FROM users WHERE username = ? LIMIT 1", [item.studentNo]);
+          if (existing.length) {
+            skipped.push({ ...item, reason: "学号已存在" });
+            continue;
+          }
+          const salt = randomSalt();
+          const hash = hashPassword(item.studentNo, salt);
+          const [result] = await connection.execute(
+            "INSERT INTO users (username, password_hash, password_salt, real_name, role, student_no, class_name) VALUES (?, ?, ?, ?, 'student', ?, ?)",
+            [item.studentNo, hash, salt, item.name, item.studentNo, item.className],
+          );
+          await connection.execute("INSERT IGNORE INTO learning_progress (user_id, unit_code, diagnostic_level) VALUES (?, 'UNIT-04', 'growth')", [result.insertId]);
+          inserted.push(item);
+        }
+        await connection.commit();
+      } catch (error) {
+        await connection.rollback();
+        throw error;
+      } finally {
+        connection.release();
+      }
+    }
+
+    const orderedSkipped = skipped
+      .sort((left, right) => left.sourceIndex - right.sourceIndex)
+      .map(({ sourceIndex, ...item }) => item);
+    const imported = inserted.map(({ sourceIndex, ...item }) => item);
+    return {
+      insertedCount: imported.length,
+      skippedCount: orderedSkipped.length,
+      total: rows.length,
+      inserted: imported,
+      skipped: orderedSkipped,
+      message: `成功导入 ${imported.length} 名，跳过 ${orderedSkipped.length} 名`,
+    };
+  }
+
+  const importStudents = (teacher, rows) => importStudentRows(teacher, rows, false);
+  const importStudentsAsAdmin = rows => importStudentRows(null, rows, true);
+  return { importStudents, importStudentsAsAdmin };
+}

@@ -1,0 +1,80 @@
+implementation:
+  status: implementing
+  reported_at: "2026-09-05T00:00:00+08:00"
+  evidence:
+    files: []
+    tests: []
+    commits: []
+  requirements:
+    - id: REQ-001
+      status: confirmed
+      files: []
+      tests: []
+      deviation_reason: null
+      verification: "尚未实施"
+    - id: REQ-002
+      status: confirmed
+      files: []
+      tests: []
+      deviation_reason: null
+      verification: "尚未实施"
+    - id: REQ-003
+      status: confirmed
+      files: [app/teacher-context.tsx, server/teacher-class-scope.mjs, server/teaching-run-workspace.mjs]
+      tests: [tests/teacher-read-context.test.mjs, tests/teacher-write-context.test.mjs, tests/teacher-context-identity.test.mjs]
+      deviation_reason: null
+      verification: "上下文切片已审核；浏览器并发、全部服务权限及学生历史隔离待验收"
+    - id: REQ-004
+      status: confirmed
+      files: []
+      tests: []
+      deviation_reason: null
+      verification: "尚未实施"
+    - id: REQ-005
+      status: confirmed
+      files: []
+      tests: []
+      deviation_reason: null
+      verification: "尚未实施"
+    - id: REQ-006
+      status: confirmed
+      files: [server/work-order-workspace.mjs, server/index.mjs, app/teacher-views/work-order.tsx, app/student-views/learning-path.tsx, app/hooks.ts, app/types.ts, db/migrations/024_work_order_revision_requests.mjs, db/migrations/025_revision_request_completion.mjs]
+      tests: [tests/submission-transactions.test.mjs, tests/revision-flow-postgres.test.mjs]
+      deviation_reason: null
+      verification: "保存、初次提交、指定部分退回、逐项修改门槛与重新提交版本已通过真实 PostgreSQL 和全量测试；旧版保存在版本表。目标数据库迁移、浏览器角色联调和版本历史查看界面待验收"
+    - id: REQ-007
+      status: confirmed
+      files: []
+      tests: []
+      deviation_reason: null
+      verification: "尚未实施"
+    - id: REQ-008
+      status: confirmed
+      files: []
+      tests: []
+      deviation_reason: null
+      verification: "尚未实施"
+    - id: REQ-009
+      status: confirmed
+      files: []
+      tests: []
+      deviation_reason: null
+      verification: "尚未实施"
+    - id: REQ-010
+      status: confirmed
+      files: []
+      tests: []
+      deviation_reason: null
+      verification: "尚未实施"
+    - id: REQ-011
+      status: confirmed
+      files: []
+      tests: []
+      deviation_reason: null
+      verification: "尚未实施"
+    - id: REQ-012
+      status: confirmed
+      files: []
+      tests: []
+      deviation_reason: null
+      verification: "尚未实施"

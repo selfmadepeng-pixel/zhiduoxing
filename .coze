@@ -1,0 +1,29 @@
+[project]
+sub_id = "9b4447d8"
+name = "zhiduoxing-companion"
+requires = [ "nodejs-24" ]
+project_type = "web"
+version = "0.0.34"
+template = "nextjs"
+appliedPatches = [ "nextjs/replace-npx-with-pnpm@0.0.13" ]
+
+[preview]
+preview_enable = "enabled"
+
+[dev]
+build = [ "bash", "scripts/build.sh" ]
+run = [ "bash", "scripts/run.sh" ]
+
+[deploy]
+build = [ "bash", ".cozeproj/scripts/deploy_build.sh" ]
+run = [ "bash", ".cozeproj/scripts/deploy_run.sh" ]
+
+  [deploy.profile]
+  kind = "service"
+  flavor = "web"
+
+  [deploy.backend]
+  enabled = true
+
+[subprojects]
+path = [ "." ]

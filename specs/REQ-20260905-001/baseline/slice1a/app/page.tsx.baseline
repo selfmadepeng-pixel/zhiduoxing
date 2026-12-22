@@ -1,0 +1,229 @@
+"use client";
+
+import { useEffect, useState } from "react";
+
+import { AppHeader } from "./components/app-header";
+import { LoginScreen } from "./components/login-screen";
+import { SettingsPanel } from "./components/settings-panel";
+import { defaultView, permittedView, studentNav, studentNavGroups, teacherNav, teacherNavGroups, viewRoutes } from "./navigation";
+import { Awakening } from "./student-views/awakening";
+import { CaseHub } from "./student-views/case-hub";
+import { Diagnosis } from "./student-views/diagnosis";
+import { LearningPath } from "./student-views/learning-path";
+import { Overview } from "./student-views/overview";
+import { Profile } from "./student-views/profile";
+import { StudentResourcesPage } from "./student-views/resources";
+import { Tutor } from "./student-views/tutor";
+import { WrongBook } from "./student-views/wrong-book";
+import { TeacherCapabilityCenter } from "./teacher-views/capability-center";
+import { TeacherContentCenter } from "./teacher-views/content-center";
+import { TeacherClassroom } from "./teacher-views/classroom";
+import { TeacherDiagnostics } from "./teacher-views/diagnostics";
+import { TeacherQuestionBank } from "./teacher-views/question-bank";
+import { TeacherResourceCenter } from "./teacher-views/resource-center";
+import { TeacherTeachingWorkbench } from "./teacher-views/teaching-workbench";
+import { TeacherUtility } from "./teacher-views/utility";
+import { TeacherWorkOrderPage } from "./teacher-views/work-order";
+import type { AuthUser, Role, TeacherView, View } from "./types";
+
+export default function Home() {
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [selectedTeacherClass, setSelectedTeacherClass] = useState("");
+  const [loggingIn, setLoggingIn] = useState(false);
+  const [loginError, setLoginError] = useState("");
+  const [view, setView] = useState<View>("overview");
+  const [toast, setToast] = useState("");
+  const [sidebarProgress,setSidebarProgress]=useState({percent:0,completedStages:0,totalStages:8,capabilityAchieved:0,totalCapabilities:8,totalStudents:0,activeStudents:0,currentStageName:"\u5c1a\u672a\u8fdb\u5165",currentActivityName:"\u7b49\u5f85\u4efb\u52a1"});
+  const [menuOpen, setMenuOpen] = useState<Record<string, boolean>>({ home: true, pre: true, during: true, post: true });
+  const [navPhaseDone, setNavPhaseDone] = useState<Record<string, boolean>>({});
+  const [showGuide, setShowGuide] = useState(false);
+  const notify = (text: string) => { setToast(text); window.setTimeout(() => setToast(""), 2600); };
+  const navigate = (nextView: View, mode: "push" | "replace" = "push") => {
+    setView(nextView);
+    const route = viewRoutes[nextView];
+    if (window.location.pathname !== route) window.history[mode === "push" ? "pushState" : "replaceState"]({}, "", route);
+  };
+  useEffect(() => {
+    const token = window.sessionStorage.getItem("qisi_session");
+    if (!token) {
+      if (window.location.pathname !== "/login") window.history.replaceState({}, "", "/login");
+      Promise.resolve().then(() => setAuthReady(true));
+      return;
+    }
+    fetch("/api/auth/me", { headers: { Authorization: `Bearer ${token}` } })
+      .then(async response => { if (!response.ok) throw new Error(); return response.json(); })
+      .then(data => {
+        const nextView = permittedView(window.location.pathname, data.user.role);
+        setUser(data.user); setView(nextView);
+        if (data.user.role === "teacher") setSelectedTeacherClass(data.user.managedClasses?.[0] || data.user.className || "");
+        if (window.location.pathname !== viewRoutes[nextView]) window.history.replaceState({}, "", viewRoutes[nextView]);
+      })
+      .catch(() => {
+        window.sessionStorage.removeItem("qisi_session");
+        if (window.location.pathname !== "/login") window.history.replaceState({}, "", "/login");
+      })
+      .finally(() => setAuthReady(true));
+  }, []);
+  useEffect(() => {
+    const handleHistory = () => {
+      if (!user) {
+        if (window.location.pathname !== "/login") window.history.replaceState({}, "", "/login");
+        return;
+      }
+      const nextView = permittedView(window.location.pathname, user.role);
+      setView(nextView);
+      if (window.location.pathname !== viewRoutes[nextView]) window.history.replaceState({}, "", viewRoutes[nextView]);
+    };
+    window.addEventListener("popstate", handleHistory);
+    return () => window.removeEventListener("popstate", handleHistory);
+  }, [user]);
+  useEffect(() => {
+    const label = [...studentNav, ...teacherNav].find(item => item.id === view)?.label;
+    if (user && label) document.title = `${label}｜智多星伴学`;
+  }, [user, view]);
+  useEffect(()=>{
+    if(!user)return;
+    let active=true;
+    const loadSidebarProgress=async()=>{
+      if(document.hidden)return;
+      const token=window.sessionStorage.getItem("qisi_session");
+      const endpoint=user.role==="student"?"/api/student/session-context":`/api/teacher/snapshot?class=${encodeURIComponent(selectedTeacherClass || user.className)}`;
+      try{
+        const response=await fetch(endpoint,{headers:{Authorization:`Bearer ${token||""}`}});
+        const data=await response.json();
+        if(!response.ok||!active)return;
+        if(user.role==="student"){
+          const sp=data.progress?.stageProgress??{completed:0,total:4,currentStage:1};
+          const ac=data.progress?.activityCompletion?.percent??0;
+          const nodeIdx=data.progress?.taskMap?.currentNodeIndex??1;
+          const cs=sp.currentStage??1;
+          setSidebarProgress({percent:ac,completedStages:sp.completed,totalStages:sp.total,capabilityAchieved:Number(data.progress?.capabilityMastery?.achieved||0),totalCapabilities:Number(data.progress?.capabilityMastery?.total||8),totalStudents:0,activeStudents:0,currentStageName:String(sp.currentStageName||`\u7b2c ${cs} \u5173`),currentActivityName:String(sp.currentActivityName||data.progress?.taskMap?.currentNodeName||`\u4efb\u52a1\u8282\u70b9 ${nodeIdx}`)});
+          const nextRoute=String(data.nextAction?.targetRoute||"");
+          const inPre=/awakening|diagnosis|resources/.test(nextRoute);
+          const inPost=/profile|postclass/.test(nextRoute)||Boolean(data.closure?.isComplete);
+          setNavPhaseDone({pre:!inPre,during:inPost,post:Boolean(data.closure?.isComplete)});
+          setMenuOpen({home:true,pre:inPre,during:!inPre&&!inPost,post:inPost});
+        } else setSidebarProgress({percent:Number(data.stats?.completionRate||0),completedStages:Number(data.stats?.averageCompletedStages||0),totalStages:8,capabilityAchieved:0,totalCapabilities:8,totalStudents:Number(data.stats?.totalStudents||0),activeStudents:Number(data.stats?.activeStudents||0),currentStageName:"\u73ed\u7ea7\u8fdb\u5ea6",currentActivityName:"\u6559\u5b66\u95ed\u73af"});
+      }catch{}
+    };
+    const handleProgressUpdate=()=>void loadSidebarProgress();
+    const handleVisibility=()=>{if(!document.hidden)void loadSidebarProgress();};
+    void loadSidebarProgress();
+    window.addEventListener("qisi:progress-updated",handleProgressUpdate);
+    document.addEventListener("visibilitychange",handleVisibility);
+    const timer=window.setInterval(loadSidebarProgress,30000);
+    return()=>{active=false;window.removeEventListener("qisi:progress-updated",handleProgressUpdate);document.removeEventListener("visibilitychange",handleVisibility);window.clearInterval(timer)};
+  },[user, selectedTeacherClass]);
+  const login = async (username: string, password: string, role: Role) => {
+    setLoggingIn(true); setLoginError("");
+    try {
+      const response = await fetch("/api/auth/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username, password, role }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || "登录失败，请重试");
+      window.sessionStorage.setItem("qisi_session", data.token);
+      setUser(data.user); navigate(defaultView(data.user.role));
+      if (data.user.role === "teacher") setSelectedTeacherClass(data.user.managedClasses?.[0] || data.user.className || "");
+    } catch (error) { setLoginError(error instanceof Error ? error.message : "登录失败，请重试"); }
+    finally { setLoggingIn(false); }
+  };
+  const logout = () => {
+    const token = window.sessionStorage.getItem("qisi_session");
+    if (token) void fetch("/api/auth/logout", { method: "POST", headers: { Authorization: `Bearer ${token}` } });
+    window.sessionStorage.removeItem("qisi_session"); setUser(null); setView("overview");
+    if (window.location.pathname !== "/login") window.history.pushState({}, "", "/login");
+  };
+  const refreshUser = async () => {
+    const token = window.sessionStorage.getItem("qisi_session");
+    if (!token) return;
+    try {
+      const response = await fetch("/api/auth/me", { headers: { Authorization: `Bearer ${token}` } });
+      if (response.ok) { const data = await response.json(); setUser(data.user); }
+    } catch {}
+  };
+  if (!authReady) return <main className="auth-loading"><div className="brand-mark"><i /><i /><i /></div><span>正在连接伴学空间…</span></main>;
+  if (!user) return <LoginScreen onLogin={login} loading={loggingIn} error={loginError} />;
+  const role = user.role;
+  const navGroups = role === "student" ? studentNavGroups : teacherNavGroups;
+  return (
+    <main className={`app-shell role-${role}`}>
+      <aside className="sidebar">
+        <div className="brand">
+          <div className="brand-mark"><i /><i /><i /></div>
+          <div><strong>智多星伴学</strong><span>AI 学习助教系统</span></div>
+        </div>
+        <nav>
+          <div className="student-nav-groups">
+            {navGroups.map(group => (
+              <section key={group.id} className={`${menuOpen[group.id] ? "open" : "collapsed"} ${navPhaseDone[group.id] ? "phase-done" : ""}`}>
+                <button className="nav-group-toggle" aria-expanded={menuOpen[group.id]} onClick={() => setMenuOpen(current => ({ ...current, [group.id]: !current[group.id] }))}>
+                  <span>{group.label}</span><small>{group.phase}</small>
+                  {navPhaseDone[group.id] && <i className="phase-check">✓</i>}
+                  <i className="toggle-icon">{menuOpen[group.id] ? "−" : "+"}</i>
+                </button>
+                {menuOpen[group.id] && (
+                  <div className="nav-group-items">
+                    {group.items.map(item => (
+                      <button key={item.id} onClick={() => navigate(item.id)} className={view === item.id ? "active" : ""}>
+                        <span>{item.icon}</span>{item.label}{view === item.id && <i />}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </section>
+            ))}
+          </div>
+        </nav>
+        <div className="sidebar-foot">
+          <div className="course-progress">
+            <div><span>{role === "student" ? "本单元进度" : "班级单元均值"}</span><strong>{`${sidebarProgress.percent}%`}</strong></div>
+            <div><i style={{ width: `${sidebarProgress.percent}%` }} /></div>
+            <small>{role === "student" ? `已完成 ${sidebarProgress.completedStages} / ${sidebarProgress.totalStages} 关 · 学习活动完成度 ${sidebarProgress.percent}%` : `均完成 ${sidebarProgress.completedStages} / ${sidebarProgress.totalStages} 关 · ${sidebarProgress.totalStudents} 名学生 · ${sidebarProgress.activeStudents} 人近 7 日活跃`}</small>
+          </div>
+          {role === "teacher" && (
+            <button className={`help-button sidebar-account-button${view === "settings" ? " active" : ""}`} onClick={() => navigate("settings")}>
+              <span>⚙</span>个人设置
+            </button>
+          )}
+          <button className="help-button" onClick={() => setShowGuide(true)}><span>?</span>使用帮助</button>
+        </div>
+      </aside>
+      {role === "teacher" && <aside className="closure-spine" aria-label="\u73ed\u7ea7\u95ed\u73af\u72b6\u6001"><header><span>{"\u73ed\u7ea7\u95ed\u73af"}</span><strong>{sidebarProgress.percent}%</strong></header><div className="closure-spine__rail"><i style={{ width: `${sidebarProgress.percent}%` }} /></div><p><span>{"\u73ed\u7ea7\u72b6\u6001"}</span><b>{"\u5e73\u5747"} {sidebarProgress.completedStages}/{sidebarProgress.totalStages} {"\u5173"}</b><small>{sidebarProgress.totalStudents} {"\u540d\u5b66\u751f"} · {sidebarProgress.activeStudents} {"\u4eba\u8fd1 7 \u65e5\u6d3b\u8dc3"}</small></p></aside>}
+      <section className="workspace">
+        <AppHeader user={user} onLogout={logout} activeClassName={role === "teacher" ? selectedTeacherClass : undefined} />
+        <div className={`content${role === "student" && view === "awakening" ? " content-awakening" : ""}`}>
+          {role === "student" && view === "overview" && <Overview go={next => navigate(next)} user={user} />}
+          {role === "student" && view === "casehub" && <CaseHub go={next => navigate(next)} />}
+          {role === "student" && view === "awakening" && <Awakening notify={notify} go={next => navigate(next)} />}
+          {role === "student" && view === "diagnosis" && <Diagnosis notify={notify} />}
+          {role === "student" && view === "kit" && <StudentResourcesPage />}
+          {role === "student" && view === "path" && <LearningPath notify={notify} go={next => navigate(next)} />}
+          {role === "student" && view === "tutor" && <Tutor notify={notify} />}
+          {role === "student" && view === "wrong" && <WrongBook notify={notify} go={next => navigate(next)} />}
+          {role === "student" && view === "profile" && <Profile notify={notify} />}
+          {role === "student" && view === "settings" && <SettingsPanel user={user} onUpdated={refreshUser} notify={notify} />}
+          {role === "teacher" && view === "runs" && (
+            <TeacherTeachingWorkbench
+              notify={notify}
+              user={user}
+              go={next => navigate(next)}
+              selectedClass={selectedTeacherClass}
+              setSelectedClass={setSelectedTeacherClass}
+            />
+          )}
+          {role === "teacher" && view === "classroom" && <TeacherClassroom notify={notify} user={user} go={next => navigate(next)} selectedClass={selectedTeacherClass} setSelectedClass={setSelectedTeacherClass} />}
+          {role === "teacher" && view === "workorders" && <TeacherWorkOrderPage notify={notify} go={next => navigate(next)} user={user} />}
+          {role === "teacher" && view === "capabilities" && <TeacherCapabilityCenter notify={notify} user={user} />}
+          {role === "teacher" && view === "cases" && <TeacherContentCenter notify={notify} user={user} />}
+          {role === "teacher" && view === "questions" && <TeacherQuestionBank notify={notify} />}
+          {role === "teacher" && view === "diagnostics" && <TeacherDiagnostics notify={notify} />}
+          {role === "teacher" && view === "resources" && <TeacherResourceCenter notify={notify} user={user} />}
+          {role === "teacher" && ["alerts", "groups"].includes(view) && <TeacherUtility view={view as TeacherView} notify={notify} />}
+          {role === "teacher" && view === "settings" && <SettingsPanel user={user} onUpdated={refreshUser} notify={notify} />}
+        </div>
+      </section>
+      {toast && <div className="toast"><span>✓</span>{toast}</div>}
+      {showGuide && <div className="usage-guide" role="dialog" aria-modal="true" aria-label="使用帮助"><article><button onClick={() => setShowGuide(false)} aria-label="关闭使用帮助">×</button><span className="section-kicker">HOW TO USE · {role === "student" ? "学生端" : "教师端"}</span><h2>{role === "student" ? "沿着课前、课中和成长记录完成本轮学习" : "围绕一个教学实例，完成一轮教学"}</h2>{role === "student" ? <ol><li><b>课前</b><span>确认任务、完成快速诊断并查看个人准备资源。</span></li><li><b>课中</b><span>沿任务路线形成岗位成果，需要时向 AI 询问当前案例问题。</span></li><li><b>课后</b><span>查看教师评价、回顾本轮过程并更新成长画像。</span></li></ol> : <ol><li><b>实例与发布</b><span>选择班级、教学活动和案例，确认课前包后发布。</span></li><li><b>课堂运行</b><span>在四关看板中查看进度，并处理卡关和证据风险。</span></li><li><b>成果与分析</b><span>统一完成岗位量规评价，再用能力结果调整下一轮教学。</span></li></ol>}<footer><span>课堂和能力数据来自当前教学实例的真实学习记录。</span><button className="primary-button" onClick={() => setShowGuide(false)}>我知道了</button></footer></article></div>}
+    </main>
+  );
+}

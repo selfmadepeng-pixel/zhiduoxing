@@ -1,0 +1,101 @@
+"use client";
+
+import { useState } from "react";
+
+import type { AuthUser, TeacherView } from "../types";
+import { TeacherClassroom } from "./classroom";
+import { TeacherTeachingRuns } from "./teaching-runs";
+import { TeacherWorkOrderPage } from "./work-order";
+
+type WorkbenchTab = "instance" | "classroom" | "review";
+
+const workbenchTabs = [
+  { id: "instance", step: "01", label: "实例与发布", detail: "选择案例并启动本轮" },
+  { id: "classroom", step: "02", label: "课堂运行", detail: "查看四关进度与风险" },
+  { id: "review", step: "03", label: "成果审核", detail: "完成一次岗位量规评价" },
+] as const;
+
+export function TeacherTeachingWorkbench({
+  notify,
+  user,
+  selectedClass,
+  setSelectedClass,
+  go,
+}: {
+  notify: (text: string) => void;
+  user: AuthUser;
+  selectedClass: string;
+  setSelectedClass: (value: string) => void;
+  go: (view: TeacherView) => void;
+}) {
+  const [activeTab, setActiveTab] = useState<WorkbenchTab>("instance");
+
+  const routeInsideWorkbench = (view: TeacherView) => {
+    if (view === "runs") {
+      setActiveTab("instance");
+      return;
+    }
+    if (view === "classroom") {
+      setActiveTab("classroom");
+      return;
+    }
+    if (view === "workorders") {
+      setActiveTab("review");
+      return;
+    }
+    go(view);
+  };
+
+  return (
+    <div className="teacher-workbench-shell">
+      <header className="teacher-workbench-heading">
+        <div>
+          <span>TEACHING INSTANCE · 教学工作台</span>
+          <h1>围绕当前教学实例，完成一轮教学。</h1>
+          <p>实例、课堂和成果审核共享同一案例版本与班级上下文。</p>
+        </div>
+        <strong>{selectedClass || user.className || "未选择班级"}</strong>
+      </header>
+
+      <nav className="teacher-workbench-rail" aria-label="教学实例工作阶段">
+        {workbenchTabs.map((tab) => (
+          <button
+            type="button"
+            key={tab.id}
+            className={activeTab === tab.id ? "active" : ""}
+            aria-current={activeTab === tab.id ? "step" : undefined}
+            onClick={() => setActiveTab(tab.id)}
+          >
+            <i>{tab.step}</i>
+            <span>
+              <b>{tab.label}</b>
+              <small>{tab.detail}</small>
+            </span>
+          </button>
+        ))}
+      </nav>
+
+      <section className="teacher-workbench-content">
+        {activeTab === "instance" && (
+          <TeacherTeachingRuns
+            notify={notify}
+            selectedClass={selectedClass}
+            setSelectedClass={setSelectedClass}
+          />
+        )}
+        {activeTab === "classroom" && (
+          <TeacherClassroom
+            notify={notify}
+            user={user}
+            go={routeInsideWorkbench}
+            selectedClass={selectedClass}
+            setSelectedClass={setSelectedClass}
+          />
+        )}
+        {activeTab === "review" && (
+          <TeacherWorkOrderPage notify={notify} go={routeInsideWorkbench} user={user} />
+        )}
+      </section>
+    </div>
+  );
+}

@@ -1,0 +1,388 @@
+requirements:
+  - id: REQ-001
+    title: 当前教学实例是唯一运行上下文
+    type: constraint
+    priority: must
+    status: partial
+    description: 学生、教师及所有学习证据必须以教学实例和学生学习实例为业务范围，不能由固定单元或案例选择隐式改变当前上下文。
+    source:
+      - inbox/REQ-20260829-001.md
+    acceptance_criteria:
+      - Given 学生存在一个进行中的学习实例，when 打开任一学生页面，then 案例、工单、诊断、资源、错题、AI 对话、能力和画像均来自同一 student_learning_run_id。
+      - Given 学生存在历史或已完成实例，when 查看案例库或历史记录，then 不得改变当前学习实例或当前任务上下文。
+      - Given 教师选择班级和教学实例，when 打开课堂总览，then 所有统计、预警、提交和能力证据仅属于该 teaching_run_id。
+    affected_areas:
+      - server/session-context.mjs
+      - server/teacher-workspace.mjs
+      - server/case-workspace.mjs
+      - app/hooks.ts
+    dependencies: []
+    open_questions: []
+    evidence:
+      - kind: user-fact
+        source: inbox/REQ-20260829-001.md
+        note: 用户明确要求学生页面从当前学生学习实例读取上下文。
+      - kind: repository-fact
+        source: server/teacher-workspace.mjs
+        note: 教师聚合仍使用固定 UNIT-04 和 active_case_id，当前只部分满足。
+
+  - id: REQ-002
+    title: 教学实例全生命周期管理
+    type: functional
+    priority: must
+    status: partial
+    description: 教师应能创建、审核、发布、启动各阶段、暂停、恢复和结束教学实例，所有转换由后端状态机校验并审计。
+    source:
+      - inbox/REQ-20260829-001.md
+    acceptance_criteria:
+      - Given 已选择活动、模板版本、主案例和班级，when 教师创建实例，then 系统保存 draft 并冻结所选版本引用。
+      - Given 当前状态合法，when 教师执行发布或阶段切换，then 状态只能按定义的教学实例状态机转换并写入审计记录。
+      - Given 状态转换非法或请求重复，when 后端处理，then 返回明确冲突或同一幂等结果且不重复创建数据。
+      - Given 所有关键能力闭环完成，when 教师结束实例，then 实例变为 completed；未满足关闭条件时不得结束。
+    affected_areas:
+      - server/teaching-run-workspace.mjs
+      - server/index.mjs
+      - app/teacher-views
+      - db/migrations/006_teaching_runs.mjs
+    dependencies:
+      - REQ-001
+    open_questions: []
+    evidence:
+      - kind: repository-fact
+        source: server/teaching-run-workspace.mjs
+        note: 已有查询和切换案例，但缺少创建、发布和完整阶段转换命令。
+
+  - id: REQ-003
+    title: 发布内容采用不可变版本快照
+    type: data
+    priority: must
+    status: partial
+    description: 工单模板、案例和课前包发布后必须按版本读取，后续编辑不得改变已发布实例中的学生内容。
+    source:
+      - inbox/REQ-20260829-001.md
+    acceptance_criteria:
+      - Given 教师发布教学实例，when 系统创建学生学习实例，then 保存模板、案例、工单、课前包、支架与关闭规则的不可变版本引用或快照。
+      - Given 原案例、题目或模板后续被修改，when 已发布实例继续运行，then 学生仍看到发布时版本。
+      - Given AI 课前包生成失败，when 教师进入审核，then 可手工编辑或重新生成且不破坏最后已审核版本。
+    affected_areas:
+      - db/migrations/005_work_order_templates_and_case_versions.mjs
+      - server/teaching-run-workspace.mjs
+      - server/diagnostic-workspace.mjs
+    dependencies:
+      - REQ-002
+    open_questions: []
+    evidence:
+      - kind: repository-fact
+        source: server/teaching-run-workspace.mjs
+        note: 案例和工单已有快照，课前学习包尚未形成独立审核版本。
+
+  - id: REQ-004
+    title: 案例兼容检查与安全切换
+    type: functional
+    priority: must
+    status: partial
+    description: 案例必须满足工单字段与证据要求；发布后切换必须创建新实例、保留旧实例，并决定证据复用或补充诊断。
+    source:
+      - inbox/REQ-20260829-001.md
+    acceptance_criteria:
+      - Given 教师选择主案例，when 创建或发布实例，then 系统列出工单所需字段和证据的通过项与缺失项。
+      - Given 已发布但课中未开始，when 教师切换案例，then 创建新版本并保留学生已完成的课前记录与案例变更提示。
+      - Given 课中切换案例，when 教师确认影响范围，then 原实例暂停、全部答案保留、新实例创建且相同知识点证据按规则复用，否则分配补充诊断。
+      - Given 学生浏览其他案例，when 点击查看，then 只能查看档案或迁移任务，不得直接改写当前主案例。
+    affected_areas:
+      - server/case-workspace.mjs
+      - server/teaching-run-workspace.mjs
+      - app/student-views/case-hub.tsx
+      - app/teacher-views/teacher-cases.tsx
+    dependencies:
+      - REQ-001
+      - REQ-002
+      - REQ-003
+    open_questions: []
+    evidence:
+      - kind: repository-fact
+        source: server/teaching-run-workspace.mjs
+        note: 已实现暂停原实例和创建新实例，但未实现知识点复用或补充诊断。
+
+  - id: REQ-005
+    title: 课前唤醒诊断与准备状态
+    type: functional
+    priority: must
+    status: partial
+    description: 课前由任务绑定语音、3至4道不计分趣味情境、3至5道诊断和短学习资源组成，并产生可解释的准备状态。
+    source:
+      - inbox/REQ-20260829-001.md
+    acceptance_criteria:
+      - Given 教学实例已发布，when 学生进入课前，then 语音脚本、趣味题、诊断题和资源均绑定当前实例的案例与工单版本。
+      - Given 学生答错趣味题，when 重试，then 不计能力分且不阻塞；完成后进入快速诊断。
+      - Given 学生完成或跳过课前，when 进入课中，then 系统保存 ready 或 incomplete，并为未完成者自动配置基础支架而不禁止进入。
+      - Given 语音文件不可用，when 学生播放预告，then 使用同版本文字或语音合成兜底，不阻塞学习。
+    affected_areas:
+      - app/student-views/awakening.tsx
+      - app/student-views/diagnosis.tsx
+      - server/work-order-workspace.mjs
+      - server/diagnostic-workspace.mjs
+    dependencies:
+      - REQ-001
+      - REQ-003
+    open_questions: []
+    evidence:
+      - kind: repository-fact
+        source: app/student-views/awakening.tsx
+        note: 已支持四张情境卡和任务语音，但仍直接依赖工单 warmup 内容。
+
+  - id: REQ-006
+    title: 课中关卡与可追踪支架
+    type: functional
+    priority: must
+    status: partial
+    description: 学生在独立关卡工作区完成判断、计算、证据组织、成果编制和 AI 质询；支架按诊断默认匹配并记录使用程度。
+    source:
+      - inbox/REQ-20260829-001.md
+    acceptance_criteria:
+      - Given 学生进入任务路线，when 选择当前可用关卡，then 在独立工作区或弹层完成该关任务，不在地图页堆叠全部表单。
+      - Given 学生课前未完成或核心概念错误，when 打开对应关卡，then 默认提供步骤、概念卡和易错提醒。
+      - Given 学生主动展开更多支架或请求 AI，when 保存进度，then 不降低成果得分但记录支架类型、来源和使用程度。
+      - Given 学生尝试降低成果要求，when 提交，then 后端按同一工单量规拒绝不完整成果。
+    affected_areas:
+      - app/student-views/learning-path.tsx
+      - server/work-order-workspace.mjs
+      - server/tutor-workspace.mjs
+      - db/migrations/005_work_order_templates_and_case_versions.mjs
+    dependencies:
+      - REQ-001
+      - REQ-005
+    open_questions: []
+    evidence:
+      - kind: repository-fact
+        source: app/student-views/learning-path.tsx
+        note: 已分离任务地图和关卡工作区，但模板支架规则尚未形成运行时分配与使用记录。
+
+  - id: REQ-007
+    title: 教师成果审核与能力重算
+    type: functional
+    priority: must
+    status: partial
+    description: 最终岗位成果必须经过教师量规审核，审核和补救取证均触发同一能力计算服务并保留证据来源。
+    source:
+      - inbox/REQ-20260829-001.md
+    acceptance_criteria:
+      - Given 学生提交完整成果，when 教师按量规审核，then 系统保存知识、岗位能力、职业素养和文字反馈并把提交变为 reviewed。
+      - Given 教师审核或批准补救证据，when 事务提交，then 能力分在同一事务边界内重算并保存公式版本、来源证据和时间。
+      - Given 同一审核请求重复发送，when 后端处理，then 返回同一结果且不重复产生审核或能力历史。
+      - Given 低风险学生批量处理，when 教师使用快捷审核，then 仍须保留明确量规与可追溯反馈。
+    affected_areas:
+      - server/work-order-workspace.mjs
+      - server/capability-score-service.mjs
+      - server/capability-workspace.mjs
+      - app/teacher-views/work-order.tsx
+    dependencies:
+      - REQ-001
+      - REQ-006
+    open_questions: []
+    evidence:
+      - kind: repository-fact
+        source: server/work-order-workspace.mjs
+        note: 审核和重算已存在，但相关所有权与事务测试仍失败。
+
+  - id: REQ-008
+    title: 课后分流与两次自动尝试边界
+    type: functional
+    priority: must
+    status: partial
+    description: 每个知识点根据证据进入补强、迁移或挑战路径，自动练习最多两次，之后必须转教师处理。
+    source:
+      - inbox/REQ-20260829-001.md
+    acceptance_criteria:
+      - Given 知识点为 weak，when 学生完成第一次同源题，then 正确转 reinforced，错误进入第二次同源或低难度变式。
+      - Given 第二次仍错误，when 后端判分，then 停止自动出题、转 teacher_attention 并出现在教师处理列表。
+      - Given 知识点已达标，when 学生完成迁移题，then 正确产生迁移证据，连续两次错误转 teacher_attention。
+      - Given 学生未完成后端判分，when 尝试手工标记掌握，then 系统拒绝改变知识点或能力状态。
+    affected_areas:
+      - server/wrong-question-workspace.mjs
+      - server/resource-learning-service.mjs
+      - server/capability-workspace.mjs
+      - app/student-views/wrong-book.tsx
+    dependencies:
+      - REQ-007
+    open_questions: []
+    evidence:
+      - kind: repository-fact
+        source: server/wrong-question-workspace.mjs
+        note: 两次尝试与教师预警已实现，但仍保留学生直接标记掌握接口且缺少完整知识点状态模型。
+
+  - id: REQ-009
+    title: 学习实例关闭条件与画像
+    type: functional
+    priority: must
+    status: partial
+    description: 工单审核、必修资源、补救任务和教师复测共同决定学习实例关闭状态，画像只展示当前实例及可追溯历史。
+    source:
+      - inbox/REQ-20260829-001.md
+    acceptance_criteria:
+      - Given 工单已审核但仍有必修资源或开放补救，when 计算关闭状态，then student_learning_run 为 remediation 且 closure_status 为 remediation。
+      - Given 工单、必修资源和补救均关闭，when 重算闭环，then student_learning_run 为 completed 且 closure_status 持久化为 completed。
+      - Given 学生查看成长画像，when 切换历史轮次，then 每条能力结果显示所属教学实例、证据来源、公式版本和更新时间。
+    affected_areas:
+      - server/session-context.mjs
+      - server/capability-workspace.mjs
+      - server/work-order-workspace.mjs
+      - app/student-views/profile.tsx
+    dependencies:
+      - REQ-007
+      - REQ-008
+    open_questions: []
+    evidence:
+      - kind: repository-fact
+        source: server/session-context.mjs
+        note: 关闭条件已有读取模型，但没有统一持久化到学生学习实例。
+
+  - id: REQ-010
+    title: 教师行动型课堂总览
+    type: functional
+    priority: should
+    status: partial
+    description: 教师首页在一个视口优先展示当前实例进度、准备不足、课中预警、待审成果和连续错误学生，并提供下钻处理。
+    source:
+      - inbox/REQ-20260829-001.md
+    acceptance_criteria:
+      - Given 教师打开当前教学实例，when 首屏加载，then 无需纵向滚动即可看到关键指标、节点分布和最多五项优先待办。
+      - Given 教师查看预警或分层，when 点击筛选，then 在课堂总览内下钻而不是跳到重复一级页面。
+    affected_areas:
+      - app/teacher-views/classroom.tsx
+      - app/navigation.ts
+      - server/teacher-workspace.mjs
+    dependencies:
+      - REQ-001
+      - REQ-002
+    open_questions: []
+    evidence:
+      - kind: user-fact
+        source: inbox/REQ-20260829-001.md
+        note: 用户要求课堂总览紧凑，并合并独立预警页面。
+
+  - id: REQ-011
+    title: 可解释资源推荐与共同成果标准
+    type: functional
+    priority: should
+    status: partial
+    description: 案例和最终成果标准对全班一致，诊断只决定默认支架、资源任务和挑战深度；每次推荐必须说明原因和预期结果。
+    source:
+      - inbox/REQ-20260829-001.md
+    acceptance_criteria:
+      - Given 学生存在知识点状态和错误证据，when 系统推荐资源，then 展示触发证据、推荐原因、短任务和完成后的预期状态。
+      - Given 学生基础不同，when 教师查看案例安排，then 不按学生层级更换主案例，只调整支架和资源深度。
+    affected_areas:
+      - server/resource-workspace.mjs
+      - server/resource-learning-service.mjs
+      - server/case-workspace.mjs
+      - app/student-views/resources.tsx
+    dependencies:
+      - REQ-005
+      - REQ-008
+    open_questions: []
+    evidence:
+      - kind: repository-fact
+        source: server/resource-workspace.mjs
+        note: 已有基础、成长、进阶包和推荐理由，但尚未形成完整知识点规则引擎。
+
+  - id: REQ-012
+    title: 迁移案例只生成迁移证据
+    type: functional
+    priority: should
+    status: proposed
+    description: 主案例完成后可发布短迁移案例，不重复完整课前课中流程，只记录迁移表现并影响相应能力。
+    source:
+      - inbox/REQ-20260829-001.md
+    acceptance_criteria:
+      - Given 主案例学习实例已完成，when 教师发布迁移案例，then 系统创建短迁移任务而不是新的完整课前包和工单流程。
+      - Given 学生提交迁移题，when 后端判分，then 生成带来源案例和知识点的迁移能力证据。
+    affected_areas:
+      - server/teaching-run-workspace.mjs
+      - server/resource-learning-service.mjs
+      - app/student-views/case-hub.tsx
+    dependencies:
+      - REQ-009
+    open_questions: []
+    evidence:
+      - kind: user-fact
+        source: inbox/REQ-20260829-001.md
+        note: 用户业务设计明确迁移案例不重复完整流程。
+
+  - id: REQ-013
+    title: 管理员师生管理与密码重置
+    type: functional
+    priority: must
+    status: partial
+    description: 独立管理员入口必须鉴权，并支持教师导入、学生管理以及教师和学生密码重置；凭据不得硬编码到前端。
+    source:
+      - inbox/REQ-20260829-001.md
+    acceptance_criteria:
+      - Given 未认证访问管理员接口，when 请求教师、学生或重置密码数据，then 返回未授权且不泄露人员信息。
+      - Given 管理员完成认证，when 导入教师或管理学生，then 校验重复账号、班级和必填字段并记录审计。
+      - Given 管理员重置教师或学生密码，when 操作成功，then 旧密码失效、新密码安全存储且操作有审计记录。
+    affected_areas:
+      - app/admin
+      - server/admin-auth.mjs
+      - server/admin-workspace.mjs
+      - server/index.mjs
+    dependencies: []
+    open_questions: []
+    evidence:
+      - kind: repository-fact
+        source: server/admin-workspace.mjs
+        note: 当前工作区已有管理员与师生重置基础，但尚未纳入已提交稳定基线。
+
+  - id: REQ-014
+    title: 任务绑定媒体与内容多样性
+    type: functional
+    priority: should
+    status: partial
+    description: 每个工单版本可以配置独立语音、趣味题和多类型诊断/变式题，并在文件缺失或 AI 失败时可恢复。
+    source:
+      - inbox/REQ-20260829-001.md
+    acceptance_criteria:
+      - Given 两个不同工单，when 学生播放任务预告，then 使用各自版本的脚本和音频地址。
+      - Given 教师 AI 出题，when 选择题型和数量，then 可生成判断、单选、多选、计算、证据排序等类型并在发布前审核。
+      - Given AI 或音频服务失败，when 教师或学生继续操作，then 可手工编辑、重新生成或使用文字兜底，不丢失已审核版本。
+    affected_areas:
+      - server/ai-question-generator.mjs
+      - server/work-order-workspace.mjs
+      - app/student-views/awakening.tsx
+      - app/teacher-views/question-bank.tsx
+      - public/audio
+    dependencies:
+      - REQ-003
+    open_questions: []
+    evidence:
+      - kind: repository-fact
+        source: app/student-views/awakening.tsx
+        note: 当前已支持工单音频地址和语音合成兜底。
+
+  - id: REQ-015
+    title: 迁移、测试与可交付基线
+    type: non-functional
+    priority: must
+    status: partial
+    description: 所有新增业务表和状态转换必须由版本化迁移拥有，关键闭环测试通过后才能视为可交付。
+    source:
+      - inbox/REQ-20260829-001.md
+    acceptance_criteria:
+      - Given 空数据库，when 服务启动，then 迁移按版本一次执行并建立完整当前模式。
+      - Given 已有数据库，when 部署新版本，then 兼容迁移不篡改已应用历史且失败时回滚。
+      - Given 提交 P0，when 执行类型检查、单元测试和 PostgreSQL 集成测试，then 无失败且所有跳过项有明确环境原因。
+      - Given 工作区存在未提交迁移和业务代码，when 建立实施基线，then 先形成可回滚提交并记录当前失败测试，避免继续叠加无边界修改。
+    affected_areas:
+      - db/migrations
+      - tests
+      - server/index.mjs
+    dependencies:
+      - REQ-001
+      - REQ-002
+      - REQ-007
+      - REQ-009
+    open_questions: []
+    evidence:
+      - kind: repository-fact
+        source: db/migrations/index.mjs
+        note: 当前已有版本化迁移，但相关基线与启动测试存在失败。
